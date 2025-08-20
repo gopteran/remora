@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+
+# Build-time arguments
+ARG GAME={{.Game | default "minecraft"}}           # minecraft, Terraria, etc.
+ARG MODID={{.ModId | default "ATM10TTS"}}         # Mod ID, e.g., "ATM10TTS"
+ARG RUNTIME={{.Runtime | default "java-17"}}     # Runtime environment, e.g., "java-17"
+ARG MOD_NAME={{.PackageName | default "my-mod"}}
+ARG MOD_VERSION={{.PackageVersion | default "1.0.0"}}
+ARG DOWNLOAD_URL={{.DownloadUrl | default "https://example.com/download"}}
+ARG GAME_VERSION={{.GameVersion | default "1.0.0"}}
+
+# Base image selection
+FROM gopteran/docker-${GAME}:${RUNTIME}
+
+WORKDIR /app
+
+# Runtime environment variables
+ENV MODID=${MODID} \
+    MOD_NAME=${MOD_NAME} \
+    DOWNLOAD_URL=${DOWNLOAD_URL} \
+    GAME_VERSION=${GAME_VERSION}
+
+# Copy version specific files
+COPY . /app
+
+
+# Entrypoint is already baked in the base image
+# Its a small go binary, so can be called like this:
+ENTRYPOINT [ "/usr/local/bin/start" ]

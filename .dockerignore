@@ -23,6 +23,9 @@
 **/docker-compose*
 **/compose.y*ml
 **/Dockerfile*
+**/dockerfile*
+**/containerfile*
+**/Containerfile*
 **/node_modules
 **/npm-debug.log
 **/obj

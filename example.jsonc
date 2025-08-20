@@ -1,0 +1,148 @@
+// jsonc file only for the comments, json for production
+// https://jsonc.org/
+
+
+// https://docs.curseforge.com/rest-api/
+{
+  "data": [
+    {
+      "id": 6888024,
+      // Game ID for minecraft, in accordance with the curseforge API.
+      "gameId": 432,
+      // Mod ID for the specific mod, found on the website of https://www.curseforge.com/minecraft/modpacks/all-the-mods-10-sky.
+      "modId": 1298402,
+      "isAvailable": true,
+      // Display name of the mod, usefull for naming the docker images.
+      "displayName": "ATM10 To the Sky-1.0.2",
+      "fileName": "All the Mods 10 To the Sky-1.0.2.zip",
+      // Release type, 1 means it's a regular release.
+      "releaseType": 1,
+      // File status, 4 means it's a released file.
+      "fileStatus": 4,
+      "hashes": [
+        {
+          "value": "86f7b5378668a131a037450637d014b4a8bcb4bb",
+          "algo": 1
+        },
+        {
+          "value": "d606b78e57ac8b9780b5eb61c3ebf671",
+          "algo": 2
+        }
+      ],
+      "fileDate": "2025-08-15T01:33:15.057Z",
+      "fileLength": 39217195,
+      "downloadCount": 13608,
+      "fileSizeOnDisk": 50124923,
+      "downloadUrl": "https://edge.forgecdn.net/files/6888/24/All%20the%20Mods%2010%20To%20the%20Sky-1.0.2.zip",
+      "gameVersions": [
+        "NeoForge",
+        "1.21.1"
+      ],
+      "sortableGameVersions": [
+        {
+          "gameVersionName": "NeoForge",
+          "gameVersionPadded": "0",
+          "gameVersion": "",
+          "gameVersionReleaseDate": "2023-07-25T00:00:00Z",
+          "gameVersionTypeId": 68441
+        },
+        {
+          "gameVersionName": "1.21.1",
+          "gameVersionPadded": "0000000001.0000000021.0000000001",
+          "gameVersion": "1.21.1",
+          "gameVersionReleaseDate": "2024-08-08T15:17:53.787Z",
+          "gameVersionTypeId": 77784
+        }
+      ],
+      "dependencies": [],
+      "alternateFileId": 6888026,
+      "isServerPack": false,
+      "serverPackFileId": 6889449,
+      "fileFingerprint": 1128891222,
+      "modules": [
+        {
+          "name": "manifest.json",
+          "fingerprint": 3567658310
+        },
+        {
+          "name": "modlist.html",
+          "fingerprint": 461912432
+        },
+        {
+          "name": "overrides",
+          "fingerprint": 1636891684
+        }
+      ]
+    },
+    {
+      "id": 6884528,
+      "gameId": 432,
+      "modId": 1298402,
+      "isAvailable": true,
+      "displayName": "ATM10 To the Sky-1.0",
+      "fileName": "Atm10 Sky-1.0.zip",
+      "releaseType": 1,
+      "fileStatus": 4,
+      "hashes": [
+        {
+          "value": "660c294c597cc8ee903726bc05f8cb60080ccacb",
+          "algo": 1
+        },
+        {
+          "value": "f74c068867e2bb2a1fc376845e9b05d0",
+          "algo": 2
+        }
+      ],
+      "fileDate": "2025-08-14T04:14:40.62Z",
+      "fileLength": 36696385,
+      "downloadCount": 12,
+      "fileSizeOnDisk": 40949505,
+      "downloadUrl": "https://edge.forgecdn.net/files/6884/528/Atm10%20Sky-1.0.zip",
+      "gameVersions": [
+        "NeoForge",
+        "1.21.1"
+      ],
+      "sortableGameVersions": [
+        {
+          "gameVersionName": "NeoForge",
+          "gameVersionPadded": "0",
+          "gameVersion": "",
+          "gameVersionReleaseDate": "2023-07-25T00:00:00Z",
+          "gameVersionTypeId": 68441
+        },
+        {
+          "gameVersionName": "1.21.1",
+          "gameVersionPadded": "0000000001.0000000021.0000000001",
+          "gameVersion": "1.21.1",
+          "gameVersionReleaseDate": "2024-08-08T15:17:53.787Z",
+          "gameVersionTypeId": 77784
+        }
+      ],
+      "dependencies": [],
+      "alternateFileId": 6884549,
+      "isServerPack": false,
+      "serverPackFileId": 6884549,
+      "fileFingerprint": 1693485005,
+      "modules": [
+        {
+          "name": "manifest.json",
+          "fingerprint": 2462746796
+        },
+        {
+          "name": "modlist.html",
+          "fingerprint": 439761908
+        },
+        {
+          "name": "overrides",
+          "fingerprint": 2565120826
+        }
+      ]
+    }
+  ],
+  "pagination": {
+    "index": 0,
+    "pageSize": 50,
+    "resultCount": 2,
+    "totalCount": 2
+  }
+}

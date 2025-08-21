@@ -10,6 +10,7 @@ import (
 	"text/template"
 	// Own packages
 	"github.com/gopteran/remora/boilerplates"
+	"github.com/gopteran/remora/pkg/utils"
 	// Remote packages
 	"github.com/containers/buildah/define"
 	"github.com/containers/podman/v4/pkg/domain/entities"
@@ -36,10 +37,7 @@ func prepareContainerfile(topDir string, metadata map[string]string) ([]byte, er
 		return nil, fmt.Errorf("failed to parse Containerfile template: %w", err)
 	}
 
-	// Merge TopDir into metadata without copying manually
-	if metadata == nil {
-		metadata = map[string]string{}
-	}
+
 	metadata["TopDir"] = topDir
 
 	var buf bytes.Buffer
@@ -51,7 +49,8 @@ func prepareContainerfile(topDir string, metadata map[string]string) ([]byte, er
 }
 
 // BuildImage builds a Podman image from the template + metadata
-func (b *Builder) BuildImage(ctx context.Context, topDir, imageName string, metadata map[string]string) error {
+func BuildImage(ctx context.Context, topDir, imageName string, metadata map[string]string) error {
+	b := NewBuilder()
 	cfBytes, err := prepareContainerfile(topDir, metadata)
 	if err != nil {
 		return err
@@ -67,10 +66,9 @@ func (b *Builder) BuildImage(ctx context.Context, topDir, imageName string, meta
 			PullPolicy: define.PullIfNewer,
 			ContextDirectory: topDir,
 			// Set main registry to private one
-			// Add backup to docker.io
 			Registry: "gopteran.org",
 			// The dockerignore file is most well known, hence why we use that one
-			IgnoreFile: ".dockerignore",
+			IgnoreFile: utils.GetEnv("IGNORE_FILE", ".dockerignore"),
 			// Default exclude patterns for the build context
 			Excludes: []string{
 				"**/.git",

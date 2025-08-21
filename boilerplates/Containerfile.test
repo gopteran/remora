@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+
+# Build-time arguments (injected by your CLI)
+ARG GAME={{.Game | default "minecraft"}}
+ARG MODID={{.ModId | default "ATM10TTS"}}
+ARG RUNTIME={{.Runtime | default "java-17"}}
+ARG MOD_NAME={{.PackageName | default "my-mod"}}
+ARG MOD_VERSION={{.PackageVersion | default "1.0.0"}}
+ARG DOWNLOAD_URL={{.DownloadUrl | default "https://example.com/download"}}
+ARG GAME_VERSION={{.GameVersion | default "1.0.0"}}
+
+FROM nginx:alpine
+
+WORKDIR /usr/share/nginx/html
+
+# Copy template file into container
+# This is the path in the nginx container
+COPY index.html /usr/share/nginx/html/index.html
+
+# Replace placeholders at build time
+RUN sed -i "s|{{GAME}}|$GAME|g; \
+            s|{{MODID}}|$MODID|g; \
+            s|{{RUNTIME}}|$RUNTIME|g; \
+            s|{{MOD_NAME}}|$MOD_NAME|g; \
+            s|{{MOD_VERSION}}|$MOD_VERSION|g; \
+            s|{{DOWNLOAD_URL}}|$DOWNLOAD_URL|g; \
+            s|{{GAME_VERSION}}|$GAME_VERSION|g" /usr/share/nginx/html/index.html

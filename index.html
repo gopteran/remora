@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Remora - Test Container</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: linear-gradient(to right, #0f172a, #1e293b);
+      color: #f1f5f9;
+      margin: 0;
+      padding: 2rem;
+      line-height: 1.6;
+    }
+    header {
+      text-align: center;
+      padding-bottom: 2rem;
+      border-bottom: 2px solid #334155;
+    }
+    h1 {
+      font-size: 2.2rem;
+      color: #38bdf8;
+      margin-bottom: 0.5rem;
+    }
+    h2 {
+      margin-top: 1.5rem;
+      color: #facc15;
+    }
+    code {
+      background: #1e293b;
+      padding: 0.2rem 0.4rem;
+      border-radius: 0.3rem;
+      font-size: 0.9rem;
+    }
+    .meta {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 0.75rem;
+      padding: 1rem;
+      margin: 1rem 0;
+    }
+    footer {
+      text-align: center;
+      margin-top: 3rem;
+      font-size: 0.9rem;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🐟 Remora</h1>
+    <p>The operational claw of the Gopteran Project</p>
+  </header>
+
+  <section>
+    <h2>Overview</h2>
+    <p>Remora is the CLI agent for the Gopteran project — the lightweight, server-side companion designed to handle orchestration, command execution, and communication with the control panel.</p>
+  </section>
+
+  <section>
+    <h2>Build Metadata</h2>
+    <div class="meta">
+      <p><strong>Game:</strong> {{GAME}}</p>
+      <p><strong>Mod ID:</strong> {{MODID}}</p>
+      <p><strong>Runtime:</strong> {{RUNTIME}}</p>
+      <p><strong>Mod Name:</strong> {{MOD_NAME}}</p>
+      <p><strong>Mod Version:</strong> {{MOD_VERSION}}</p>
+      <p><strong>Game Version:</strong> {{GAME_VERSION}}</p>
+      <p><strong>Download URL:</strong> <a href="{{DOWNLOAD_URL}}" target="_blank">{{DOWNLOAD_URL}}</a></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Design Philosophy</h2>
+    <p>The name “Remora” was inspired by the symbiotic remora fish, which attaches to larger hosts without harming them. Similarly, the Remora agent enhances system function without burdening stability or performance.</p>
+  </section>
+
+  <footer>
+    <p>Gopteran Project — Built with ❤️ and containerized with Podman</p>
+  </footer>
+</body>
+</html>

@@ -1,6 +1,6 @@
 module github.com/gopteran/remora
 
-go 1.24.4
+go 1.25.0
 
 require (
 	github.com/containers/buildah v1.41.3

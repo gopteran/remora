@@ -3,7 +3,7 @@ package remora
 import (
 	"fmt"
 
-	"github.com/gopteran/remora/pkg/containers"
+	"github.com/gopteran/remora/pkg/containers/podman"
 	"github.com/spf13/cobra"
 )
 
@@ -23,7 +23,7 @@ func BuildCommand() *cobra.Command {
 			fmt.Printf("🔨 Building container from context: %s\n", contextDir)
 
 			// Call your container build logic
-			if err := containers.BuildImage(contextDir); err != nil {
+			if err := podman.BuildImage(contextDir); err != nil {
 				return fmt.Errorf("failed to build image: %w", err)
 			}
 

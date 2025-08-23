@@ -1,4 +1,4 @@
-package containers
+package podman
 
 import (
 	// Standard packages
@@ -49,16 +49,16 @@ func prepareContainerfile(topDir string, metadata map[string]string) ([]byte, er
 }
 
 // BuildImage builds a Podman image from the template + metadata
-func BuildImage(ctx context.Context, topDir, imageName string, metadata map[string]string) error {
-	b := NewBuilder()
+func BuildImage(ctx context.Context, imageEngine entities.ImageEngine, topDir, imageName string, metadata map[string]string) (string, error) {
+	b := NewBuilder(imageEngine)
 	cfBytes, err := prepareContainerfile(topDir, metadata)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	cfPath := filepath.Join(topDir, "Containerfile")
 	if err := os.WriteFile(cfPath, cfBytes, 0644); err != nil {
-		return fmt.Errorf("failed to write Containerfile: %w", err)
+		return "", fmt.Errorf("failed to write Containerfile: %w", err)
 	}
 
 	buildOptions := entities.BuildOptions{
@@ -84,13 +84,9 @@ func BuildImage(ctx context.Context, topDir, imageName string, metadata map[stri
 	// Set the image tag/name after the build by using the first parameter as containerfiles
 	buildReport, err := b.ImageEngine.Build(ctx, []string{cfPath}, buildOptions)
 	if err != nil {
-		return fmt.Errorf("failed to build image: %w", err)
+		return "", fmt.Errorf("failed to build image: %w", err)
 	}
 
-	// Tag the built image with the desired name
-	if len(buildReport.ID) > 0 {
-		fmt.Printf("Built image with ID: %s\n", buildReport.ID)
-	}
-
-	return nil
+	// Return the built image ID
+	return buildReport.ID, nil
 }

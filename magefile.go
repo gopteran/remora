@@ -29,7 +29,7 @@ const (
 var platforms = []struct {
 	goos, goarch, ext string
 }{
-	// {"windows", "amd64", ".exe"},
+	{"windows", "amd64", ".exe"},
 	{"linux", "amd64", ""},
 	{"darwin", "amd64", ""},
 	{"darwin", "arm64", ""},

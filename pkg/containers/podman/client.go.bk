@@ -1,0 +1,151 @@
+package podman
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/containers/podman/v4/pkg/bindings"
+	"github.com/containers/podman/v4/pkg/bindings/images"
+	"github.com/containers/podman/v4/pkg/domain/entities"
+	"github.com/gopteran/remora/pkg/config"
+	"github.com/gopteran/remora/pkg/models"
+)
+
+// Client wraps Podman client functionality
+type Client struct {
+	ctx context.Context
+}
+
+// NewClient creates a new Podman client using Go bindings
+func NewClient() (*Client, error) {
+	ctx := context.Background()
+
+	// Connect to Podman socket (this will use the default socket path)
+	conn, err := bindings.NewConnection(ctx, "")
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect to Podman: %w", err)
+	}
+
+	return &Client{
+		ctx: ctx,
+	}, nil
+}
+
+// BuildImage is a simplified wrapper that handles the full build process
+func BuildImage(contextDir string) error {
+	client, err := NewClient()
+	if err != nil {
+		return fmt.Errorf("failed to create Podman client: %w", err)
+	}
+
+	// Load configuration to check for dev mode
+	cfg, err := config.Load("")
+	if err != nil {
+		// If config loading fails, use default (non-dev mode)
+		cfg = config.DefaultConfig()
+	}
+
+	// Normalize the context directory path
+	contextDir, err = filepath.Abs(contextDir)
+	if err != nil {
+		return fmt.Errorf("failed to resolve context directory path: %w", err)
+	}
+
+	// Load manifest from the context directory
+	manifest, err := models.LoadManifest(contextDir)
+	if err != nil {
+		return fmt.Errorf("failed to load manifest: %w", err)
+	}
+
+	// Convert manifest to container metadata
+	metadata := manifest.ToContainerMetadata()
+
+	// Generate image name from manifest
+	imageName := generateImageName(manifest)
+
+	// Convert metadata struct to map[string]string for template rendering
+	metadataMap := map[string]string{
+		"Game":           metadata.Game,
+		"ModId":          metadata.ModId,
+		"Runtime":        metadata.Runtime,
+		"PackageName":    metadata.PackageName,
+		"PackageVersion": metadata.PackageVersion,
+		"DownloadUrl":    metadata.DownloadUrl,
+		"GameVersion":    metadata.GameVersion,
+	}
+
+	// Build the image using the bindings API
+	imageID, err := client.buildImageWithBindings(contextDir, imageName, metadataMap, cfg.Build.Dev)
+	if err != nil {
+		return fmt.Errorf("failed to build image: %w", err)
+	}
+
+	containerfileType := "Containerfile"
+	if cfg.Build.Dev {
+		containerfileType = "Containerfile.test"
+	}
+
+	fmt.Printf("✅ Successfully built image: %s (ID: %s) using %s\n", imageName, imageID, containerfileType)
+	return nil
+}
+
+// generateImageName creates an image name from the manifest
+func generateImageName(manifest *models.MinecraftManifest) string {
+	// Sanitize the name for use as image name
+	name := strings.ToLower(manifest.Name)
+	name = strings.ReplaceAll(name, " ", "-")
+	name = strings.ReplaceAll(name, "_", "-")
+
+	// Remove any characters that aren't valid in image names
+	var result strings.Builder
+	for _, r := range name {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '.' {
+			result.WriteRune(r)
+		}
+	}
+
+	imageName := result.String()
+	if imageName == "" {
+		imageName = "minecraft-modpack"
+	}
+
+	// Add version tag
+	version := manifest.Version
+	if version == "" {
+		version = "latest"
+	}
+
+	return fmt.Sprintf("%s:%s", imageName, version)
+}
+
+// buildImageWithBindings builds an image using the Podman bindings API
+func (c *Client) buildImageWithBindings(contextDir, imageName string, metadata map[string]string, devMode bool) (string, error) {
+	// Prepare the Containerfile
+	cfBytes, err := PrepareContainerfile(contextDir, metadata, devMode)
+	if err != nil {
+		return "", fmt.Errorf("failed to prepare Containerfile: %w", err)
+	}
+
+	// Write the Containerfile to the context directory
+	cfPath := filepath.Join(contextDir, "Containerfile")
+	if err := os.WriteFile(cfPath, cfBytes, 0644); err != nil {
+		return "", fmt.Errorf("failed to write Containerfile: %w", err)
+	}
+
+	// Build options for the image
+	buildOptions := entities.BuildOptions{
+		Tags: []string{imageName},
+	}
+
+	// Use the images bindings API to build the image
+	buildReport, err := images.Build(c.ctx, []string{cfPath}, buildOptions)
+	if err != nil {
+		return "", fmt.Errorf("failed to build image with bindings: %w", err)
+	}
+
+	// Return the built image ID
+	return buildReport.ID, nil
+}

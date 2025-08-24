@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"text/template"
+
 	// Own packages
 	"github.com/gopteran/remora/boilerplates"
 	"github.com/gopteran/remora/pkg/utils"
+
 	// Remote packages
 	"github.com/containers/buildah/define"
 	"github.com/containers/podman/v4/pkg/domain/entities"
@@ -25,18 +27,24 @@ func NewBuilder(imageEngine entities.ImageEngine) *Builder {
 	return &Builder{ImageEngine: imageEngine}
 }
 
-// prepareContainerfile generates a Containerfile from a Go text/template
-func prepareContainerfile(topDir string, metadata map[string]string) ([]byte, error) {
-	data, err := boilerplates.GetFile("Containerfile")
+// PrepareContainerfile generates a Containerfile from a Go text/template
+func PrepareContainerfile(topDir string, metadata map[string]string, devMode bool) ([]byte, error) {
+	var templateName string
+	if devMode {
+		templateName = "Containerfile.test"
+	} else {
+		templateName = "Containerfile"
+	}
+
+	data, err := boilerplates.GetFile(templateName)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get Containerfile template: %w", err)
+		return nil, fmt.Errorf("failed to get %s template: %w", templateName, err)
 	}
 
 	tmpl, err := template.New("Containerfile").Parse(string(data))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse Containerfile template: %w", err)
 	}
-
 
 	metadata["TopDir"] = topDir
 
@@ -48,10 +56,10 @@ func prepareContainerfile(topDir string, metadata map[string]string) ([]byte, er
 	return buf.Bytes(), nil
 }
 
-// BuildImage builds a Podman image from the template + metadata
-func BuildImage(ctx context.Context, imageEngine entities.ImageEngine, topDir, imageName string, metadata map[string]string) (string, error) {
+// BuildImageWithEngine builds a Podman image from the template + metadata
+func BuildImageWithEngine(ctx context.Context, imageEngine entities.ImageEngine, topDir, imageName string, metadata map[string]string, devMode bool) (string, error) {
 	b := NewBuilder(imageEngine)
-	cfBytes, err := prepareContainerfile(topDir, metadata)
+	cfBytes, err := PrepareContainerfile(topDir, metadata, devMode)
 	if err != nil {
 		return "", err
 	}
@@ -63,7 +71,7 @@ func BuildImage(ctx context.Context, imageEngine entities.ImageEngine, topDir, i
 
 	buildOptions := entities.BuildOptions{
 		BuildOptions: define.BuildOptions{
-			PullPolicy: define.PullIfNewer,
+			PullPolicy:       define.PullIfNewer,
 			ContextDirectory: topDir,
 			// Set main registry to private one
 			Registry: "gopteran.org",
@@ -77,7 +85,6 @@ func BuildImage(ctx context.Context, imageEngine entities.ImageEngine, topDir, i
 				"**/node_modules",
 				"**/tmp",
 			},
-
 		},
 	}
 

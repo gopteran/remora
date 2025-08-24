@@ -1,0 +1,25 @@
+{
+  "manifestType": "minecraftModpack",
+  "manifestVersion": 1,
+  "name": "All The Mods 10 To The Sky",
+  "version": "1.0.2",
+  "author": "ATM Team",
+  "description": "All The Mods 10 To The Sky modpack",
+  "minecraft": {
+    "version": "1.21.1",
+    "modLoaders": [
+      {
+        "id": "neoforge",
+        "primary": true
+      }
+    ]
+  },
+  "files": [
+    {
+      "projectID": 123456,
+      "fileID": 789012,
+      "required": true
+    }
+  ],
+  "overrides": "overrides"
+}

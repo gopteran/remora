@@ -1,1 +1,1 @@
-package remora
+package main

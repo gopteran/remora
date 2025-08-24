@@ -1,9 +1,9 @@
-package remora
+package main
 
 import (
 	"fmt"
 
-	"github.com/gopteran/remora/pkg/containers/podman"
+	"github.com/gopteran/remora/pkg/containers/docker"
 	"github.com/spf13/cobra"
 )
 
@@ -17,13 +17,30 @@ func BuildCommand() *cobra.Command {
 		Short:             "Build a container image",
 		Long:              "Build a container image from the specified context directory and Containerfile/Dockerfile.",
 		DisableAutoGenTag: true,
-		Args:              cobra.ExactArgs(1), // requires 1 arg (context dir)
+		Args:              cobra.MaximumNArgs(1), // accepts 0 or 1 arg (context dir)
 		RunE: func(cmd *cobra.Command, args []string) error {
-			contextDir := args[0]
-			fmt.Printf("🔨 Building container from context: %s\n", contextDir)
+			var contextDir string
+			if len(args) > 0 {
+				contextDir = args[0]
+			} else {
+				contextDir = "" // Will use current directory
+			}
 
-			// Call your container build logic
-			if err := podman.BuildImage(contextDir); err != nil {
+			// Get dev mode flag
+			devMode, _ := cmd.Flags().GetBool("dev")
+
+			if contextDir != "" {
+				fmt.Printf("🔨 Building container from context: %s\n", contextDir)
+			} else {
+				fmt.Println("🔨 Building container from current directory")
+			}
+
+			if devMode {
+				fmt.Println("🧪 Development mode enabled - using Containerfile.test")
+			}
+
+			// Call Docker container build logic with dev mode
+			if err := docker.BuildImageWithDevMode(contextDir, devMode); err != nil {
 				return fmt.Errorf("failed to build image: %w", err)
 			}
 
@@ -32,8 +49,8 @@ func BuildCommand() *cobra.Command {
 		},
 	}
 
-	// Add flags here if needed, e.g.:
-	// cmd.Flags().String("file", "Containerfile", "Name of the Containerfile")
+	// Add dev mode flag
+	cmd.Flags().BoolP("dev", "d", false, "Enable development mode (uses Containerfile.test)")
 
 	return cmd
 }

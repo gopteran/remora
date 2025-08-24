@@ -24,6 +24,11 @@ type Config struct {
 		Password     string `mapstructure:"password"`
 	} `mapstructure:"container"`
 
+	// Build configuration
+	Build struct {
+		Dev bool `mapstructure:"dev"`
+	} `mapstructure:"build"`
+
 	// Logging configuration
 	Logging struct {
 		Level  string `mapstructure:"level"`
@@ -94,6 +99,7 @@ func Load(configPath string) (*Config, error) {
 func Save(config *Config, path string) error {
 	viper.Set("server", config.Server)
 	viper.Set("container", config.Container)
+	viper.Set("build", config.Build)
 	viper.Set("logging", config.Logging)
 	viper.Set("templates", config.Templates)
 

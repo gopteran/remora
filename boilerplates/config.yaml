@@ -1,0 +1,17 @@
+# Remora Configuration File
+
+# Server configuration
+server:
+  host: "0.0.0.0"
+  port: 8080
+  ssl: false
+
+# Logging configuration
+logging:
+  level: "info"
+  format: "text"
+  file: ""
+  
+# Build configuration
+build:
+  dev: true  # Set to true to use Containerfile.test instead of Containerfile

@@ -158,6 +158,12 @@ func (c *Client) buildImageWithDocker(contextDir, imageName string, metadata map
 		return "", fmt.Errorf("failed to create build context: %w", err)
 	}
 
+	// Convert metadata to BuildArgs format (map[string]*string)
+	buildArgs := make(map[string]*string)
+	for key, value := range metadata {
+		buildArgs[key] = &value
+	}
+
 	// Build options for the image
 	buildOptions := types.ImageBuildOptions{
 		Tags:           []string{imageName},
@@ -166,6 +172,7 @@ func (c *Client) buildImageWithDocker(contextDir, imageName string, metadata map
 		ForceRemove:    true,
 		PullParent:     true,
 		SuppressOutput: false,
+		BuildArgs:      buildArgs,
 	}
 
 	// Build the image using Docker API

@@ -1,23 +1,392 @@
 {
-  "manifestType": "minecraftModpack",
-  "manifestVersion": 1,
-  "name": "All The Mods 10 To The Sky",
-  "version": "1.0.2",
-  "author": "ATM Team",
-  "description": "All The Mods 10 To The Sky modpack",
   "minecraft": {
     "version": "1.21.1",
     "modLoaders": [
       {
-        "id": "neoforge",
+        "id": "neoforge-21.1.172",
         "primary": true
       }
     ]
   },
+  "manifestType": "minecraftModpack",
+  "manifestVersion": 1,
+  "name": "Just Create SMP v0.5",
+  "version": "0.5",
+  "author": "",
   "files": [
     {
-      "projectID": 123456,
-      "fileID": 789012,
+      "projectID": 394468,
+      "fileID": 6382651,
+      "required": true
+    },
+    {
+      "projectID": 1018692,
+      "fileID": 6137859,
+      "required": true
+    },
+    {
+      "projectID": 838498,
+      "fileID": 6565323,
+      "required": true
+    },
+    {
+      "projectID": 521480,
+      "fileID": 6678750,
+      "required": true
+    },
+    {
+      "projectID": 953729,
+      "fileID": 6286593,
+      "required": true
+    },
+    {
+      "projectID": 237307,
+      "fileID": 5610814,
+      "required": true
+    },
+    {
+      "projectID": 263420,
+      "fileID": 6515043,
+      "required": true
+    },
+    {
+      "projectID": 882495,
+      "fileID": 5513549,
+      "required": true
+    },
+    {
+      "projectID": 240633,
+      "fileID": 6235889,
+      "required": true
+    },
+    {
+      "projectID": 688768,
+      "fileID": 6724251,
+      "required": true
+    },
+    {
+      "projectID": 342584,
+      "fileID": 6429221,
+      "required": true
+    },
+    {
+      "projectID": 417430,
+      "fileID": 6696642,
+      "required": true
+    },
+    {
+      "projectID": 639584,
+      "fileID": 6679636,
+      "required": true
+    },
+    {
+      "projectID": 880596,
+      "fileID": 6185368,
+      "required": true
+    },
+    {
+      "projectID": 447673,
+      "fileID": 5913377,
+      "required": true
+    },
+    {
+      "projectID": 627557,
+      "fileID": 6515577,
+      "required": true
+    },
+    {
+      "projectID": 238222,
+      "fileID": 5846880,
+      "required": true
+    },
+    {
+      "projectID": 309927,
+      "fileID": 6529130,
+      "required": true
+    },
+    {
+      "projectID": 933053,
+      "fileID": 5916556,
+      "required": true
+    },
+    {
+      "projectID": 455508,
+      "fileID": 6661598,
+      "required": true
+    },
+    {
+      "projectID": 983390,
+      "fileID": 5984086,
+      "required": true
+    },
+    {
+      "projectID": 324717,
+      "fileID": 6667790,
+      "required": true
+    },
+    {
+      "projectID": 858542,
+      "fileID": 5831692,
+      "required": true
+    },
+    {
+      "projectID": 360916,
+      "fileID": 6563700,
+      "required": true
+    },
+    {
+      "projectID": 1104882,
+      "fileID": 6533725,
+      "required": true
+    },
+    {
+      "projectID": 1237495,
+      "fileID": 6394588,
+      "required": true
+    },
+    {
+      "projectID": 289310,
+      "fileID": 6715623,
+      "required": true
+    },
+    {
+      "projectID": 429235,
+      "fileID": 5850121,
+      "required": true
+    },
+    {
+      "projectID": 388800,
+      "fileID": 6451024,
+      "required": true
+    },
+    {
+      "projectID": 682564,
+      "fileID": 5732771,
+      "required": true
+    },
+    {
+      "projectID": 936713,
+      "fileID": 5733125,
+      "required": true
+    },
+    {
+      "projectID": 450663,
+      "fileID": 6726541,
+      "required": true
+    },
+    {
+      "projectID": 580555,
+      "fileID": 6420931,
+      "required": true
+    },
+    {
+      "projectID": 354047,
+      "fileID": 6404035,
+      "required": true
+    },
+    {
+      "projectID": 681783,
+      "fileID": 6449102,
+      "required": true
+    },
+    {
+      "projectID": 936020,
+      "fileID": 6549980,
+      "required": true
+    },
+    {
+      "projectID": 844662,
+      "fileID": 6001147,
+      "required": true
+    },
+    {
+      "projectID": 274259,
+      "fileID": 5649344,
+      "required": true
+    },
+    {
+      "projectID": 448233,
+      "fileID": 6675258,
+      "required": true
+    },
+    {
+      "projectID": 997634,
+      "fileID": 6677047,
+      "required": true
+    },
+    {
+      "projectID": 316582,
+      "fileID": 6707219,
+      "required": true
+    },
+    {
+      "projectID": 250398,
+      "fileID": 6368976,
+      "required": true
+    },
+    {
+      "projectID": 557076,
+      "fileID": 5572364,
+      "required": true
+    },
+    {
+      "projectID": 416089,
+      "fileID": 6439546,
+      "required": true
+    },
+    {
+      "projectID": 551736,
+      "fileID": 6044477,
+      "required": true
+    },
+    {
+      "projectID": 378979,
+      "fileID": 6577897,
+      "required": true
+    },
+    {
+      "projectID": 347604,
+      "fileID": 6555865,
+      "required": true
+    },
+    {
+      "projectID": 60089,
+      "fileID": 5637846,
+      "required": true
+    },
+    {
+      "projectID": 453763,
+      "fileID": 5494142,
+      "required": false
+    },
+    {
+      "projectID": 248787,
+      "fileID": 6616291,
+      "required": true
+    },
+    {
+      "projectID": 831663,
+      "fileID": 5540768,
+      "required": false
+    },
+    {
+      "projectID": 1103431,
+      "fileID": 6100815,
+      "required": true
+    },
+    {
+      "projectID": 237749,
+      "fileID": 5622966,
+      "required": true
+    },
+    {
+      "projectID": 495476,
+      "fileID": 6494827,
+      "required": true
+    },
+    {
+      "projectID": 470193,
+      "fileID": 6229173,
+      "required": true
+    },
+    {
+      "projectID": 351264,
+      "fileID": 6706911,
+      "required": true
+    },
+    {
+      "projectID": 1138130,
+      "fileID": 6616675,
+      "required": true
+    },
+    {
+      "projectID": 385587,
+      "fileID": 6515579,
+      "required": true
+    },
+    {
+      "projectID": 256717,
+      "fileID": 5623731,
+      "required": true
+    },
+    {
+      "projectID": 328085,
+      "fileID": 6641610,
+      "required": true
+    },
+    {
+      "projectID": 582327,
+      "fileID": 6296628,
+      "required": true
+    },
+    {
+      "projectID": 322506,
+      "fileID": 6514910,
+      "required": true
+    },
+    {
+      "projectID": 511319,
+      "fileID": 6091021,
+      "required": true
+    },
+    {
+      "projectID": 689467,
+      "fileID": 6720970,
+      "required": false
+    },
+    {
+      "projectID": 1005914,
+      "fileID": 6582118,
+      "required": true
+    },
+    {
+      "projectID": 568563,
+      "fileID": 5982151,
+      "required": true
+    },
+    {
+      "projectID": 1194702,
+      "fileID": 6168310,
+      "required": true
+    },
+    {
+      "projectID": 968398,
+      "fileID": 6650033,
+      "required": true
+    },
+    {
+      "projectID": 308240,
+      "fileID": 6353949,
+      "required": true
+    },
+    {
+      "projectID": 583345,
+      "fileID": 6315149,
+      "required": true
+    },
+    {
+      "projectID": 1216624,
+      "fileID": 6652868,
+      "required": true
+    },
+    {
+      "projectID": 1264423,
+      "fileID": 6523363,
+      "required": true
+    },
+    {
+      "projectID": 326652,
+      "fileID": 6078150,
+      "required": true
+    },
+    {
+      "projectID": 317780,
+      "fileID": 6538359,
+      "required": true
+    },
+    {
+      "projectID": 790626,
+      "fileID": 6725232,
       "required": true
     }
   ],

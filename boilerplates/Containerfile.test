@@ -11,6 +11,15 @@ ARG GAME_VERSION={{.GameVersion | default "1.0.0"}}
 
 FROM nginx:alpine
 
+# Convert ARG to ENV so they're available at runtime
+ENV GAME="{{.Game | default "minecraft"}}" \
+    MODID="{{.ModId | default "ATM10TTS"}}" \
+    RUNTIME="{{.Runtime | default "java-17"}}" \
+    MOD_NAME="{{.PackageName | default "my-mod"}}" \
+    MOD_VERSION="{{.PackageVersion | default "1.0.0"}}" \
+    DOWNLOAD_URL="{{.DownloadUrl | default "https://example.com/download"}}" \
+    GAME_VERSION="{{.GameVersion | default "1.0.0"}}"
+
 WORKDIR /usr/share/nginx/html
 
 # Copy template file into container
@@ -18,10 +27,10 @@ WORKDIR /usr/share/nginx/html
 COPY index.html /usr/share/nginx/html/index.html
 
 # Replace placeholders at build time
-RUN sed -i "s|{{GAME}}|$GAME|g; \
-            s|{{MODID}}|$MODID|g; \
-            s|{{RUNTIME}}|$RUNTIME|g; \
-            s|{{MOD_NAME}}|$MOD_NAME|g; \
-            s|{{MOD_VERSION}}|$MOD_VERSION|g; \
-            s|{{DOWNLOAD_URL}}|$DOWNLOAD_URL|g; \
-            s|{{GAME_VERSION}}|$GAME_VERSION|g" /usr/share/nginx/html/index.html
+RUN sed -i "s|{{"{{"}}GAME{{"}}"}}|{{.Game | default "minecraft"}}|g; \
+            s|{{"{{"}}MODID{{"}}"}}|{{.ModId | default "ATM10TTS"}}|g; \
+            s|{{"{{"}}RUNTIME{{"}}"}}|{{.Runtime | default "java-17"}}|g; \
+            s|{{"{{"}}MOD_NAME{{"}}"}}|{{.PackageName | default "my-mod"}}|g; \
+            s|{{"{{"}}MOD_VERSION{{"}}"}}|{{.PackageVersion | default "1.0.0"}}|g; \
+            s|{{"{{"}}DOWNLOAD_URL{{"}}"}}|{{.DownloadUrl | default "https://example.com/download"}}|g; \
+            s|{{"{{"}}GAME_VERSION{{"}}"}}|{{.GameVersion | default "1.0.0"}}|g" /usr/share/nginx/html/index.html

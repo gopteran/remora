@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"strings"
 	"text/template"
 
 	// Own packages
@@ -46,68 +45,27 @@ func PrepareContainerfile(topDir string, metadata map[string]string, devMode boo
 
 	metadata["TopDir"] = topDir
 
-	if devMode {
-		// For Containerfile.test, use simple string replacement
-		content := string(data)
-
-		// Replace placeholders with actual values
-		replacements := map[string]string{
-			"{{GAME}}":         metadata["Game"],
-			"{{MODID}}":        metadata["ModId"],
-			"{{RUNTIME}}":      metadata["Runtime"],
-			"{{MOD_NAME}}":     metadata["PackageName"],
-			"{{MOD_VERSION}}":  metadata["PackageVersion"],
-			"{{DOWNLOAD_URL}}": metadata["DownloadUrl"],
-			"{{GAME_VERSION}}": metadata["GameVersion"],
-		}
-
-		for placeholder, value := range replacements {
-			if value == "" {
-				// Provide defaults for empty values
-				switch placeholder {
-				case "{{GAME}}":
-					value = "minecraft"
-				case "{{MODID}}":
-					value = "ATM10TTS"
-				case "{{RUNTIME}}":
-					value = "java-17"
-				case "{{MOD_NAME}}":
-					value = "my-mod"
-				case "{{MOD_VERSION}}":
-					value = "1.0.0"
-				case "{{DOWNLOAD_URL}}":
-					value = "https://example.com/download"
-				case "{{GAME_VERSION}}":
-					value = "1.0.0"
-				}
+	// Use Go template processing for both regular and dev mode
+	tmpl := template.New("Containerfile").Funcs(template.FuncMap{
+		"default": func(defaultVal, actualVal string) string {
+			if actualVal == "" {
+				return defaultVal
 			}
-			content = strings.Replace(content, placeholder, value, -1)
-		}
+			return actualVal
+		},
+	})
 
-		return []byte(content), nil
-	} else {
-		// For regular Containerfile, use Go template processing
-		tmpl := template.New("Containerfile").Funcs(template.FuncMap{
-			"default": func(defaultVal, actualVal string) string {
-				if actualVal == "" {
-					return defaultVal
-				}
-				return actualVal
-			},
-		})
-
-		tmpl, err = tmpl.Parse(string(data))
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse Containerfile template: %w", err)
-		}
-
-		var buf bytes.Buffer
-		if err := tmpl.Execute(&buf, metadata); err != nil {
-			return nil, fmt.Errorf("failed to render Containerfile: %w", err)
-		}
-
-		return buf.Bytes(), nil
+	tmpl, err = tmpl.Parse(string(data))
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse Containerfile template: %w", err)
 	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, metadata); err != nil {
+		return nil, fmt.Errorf("failed to render Containerfile: %w", err)
+	}
+
+	return buf.Bytes(), nil
 }
 
 // BuildImageWithEngine builds a Docker image from the template + metadata

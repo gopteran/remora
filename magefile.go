@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -96,10 +97,29 @@ func Lint() error {
 }
 
 // Build compiles the CLI into the dist directory.
+
 func Build() error {
 	_ = os.MkdirAll(distDir, 0755)
 	ldflags := buildLdflags()
-	return sh.RunV("go", "build", "-ldflags", ldflags, "-o", filepath.Join(distDir, cliBinaryName), cliDir)
+
+	goos := runtime.GOOS
+	goarch := runtime.GOARCH
+
+	output := fmt.Sprintf("%s-%s", cliBinaryName, goarch)
+	if goos == "windows" {
+		output += ".exe"
+	}
+
+	env := map[string]string{
+		"GOOS":   goos,
+		"GOARCH": goarch,
+	}
+
+	return sh.RunWithV(env, "go", "build",
+		"-ldflags", ldflags,
+		"-o", filepath.Join(distDir, output),
+		cliDir,
+	)
 }
 
 // Release builds binaries for multiple OS/architectures.

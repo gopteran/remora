@@ -1,22 +1,18 @@
 package docker
 
 import (
-	// Standard packages
 	"bytes"
 	"context"
 	"fmt"
 	"text/template"
 
-	// Own packages
-	"github.com/gopteran/remora/boilerplates"
-
-	// Remote packages
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/client"
+	"github.com/gopteran/remora/boilerplates"
 )
 
-// Builder wraps Docker functionality
+// Builder wraps Docker functionality for building images
 type Builder struct {
 	client *client.Client
 	ctx    context.Context
@@ -29,33 +25,35 @@ func NewBuilder(dockerClient *client.Client) *Builder {
 	}
 }
 
-// PrepareContainerfile generates a Containerfile from a Go text/template
+// PrepareContainerfile renders a Containerfile from a template and metadata
 func PrepareContainerfile(topDir string, metadata map[string]string, devMode bool) ([]byte, error) {
-	var templateName string
+	if topDir == "" {
+		return nil, fmt.Errorf("template directory cannot be empty")
+	}
+
+	templateName := "Containerfile"
 	if devMode {
 		templateName = "Containerfile.test"
-	} else {
-		templateName = "Containerfile"
 	}
 
 	data, err := boilerplates.GetFile(templateName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get %s template: %w", templateName, err)
 	}
+	if len(data) == 0 {
+		return nil, fmt.Errorf("%s template is empty", templateName)
+	}
 
 	metadata["TopDir"] = topDir
 
-	// Use Go template processing for both regular and dev mode
-	tmpl := template.New("Containerfile").Funcs(template.FuncMap{
+	tmpl, err := template.New("Containerfile").Funcs(template.FuncMap{
 		"default": func(defaultVal, actualVal string) string {
 			if actualVal == "" {
 				return defaultVal
 			}
 			return actualVal
 		},
-	})
-
-	tmpl, err = tmpl.Parse(string(data))
+	}).Parse(string(data))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse Containerfile template: %w", err)
 	}
@@ -68,58 +66,47 @@ func PrepareContainerfile(topDir string, metadata map[string]string, devMode boo
 	return buf.Bytes(), nil
 }
 
-// BuildImageWithEngine builds a Docker image from the template + metadata
+// BuildImageWithEngine builds a Docker image from templates + metadata
 func BuildImageWithEngine(ctx context.Context, dockerClient *client.Client, topDir, imageName string, metadata map[string]string, devMode bool) (string, error) {
 	b := NewBuilder(dockerClient)
 
-	// Create Docker client wrapper for build context creation
 	clientWrapper := &Client{
 		ctx:    ctx,
 		client: dockerClient,
 	}
 
-	// Prepare the Containerfile
 	cfBytes, err := PrepareContainerfile(topDir, metadata, devMode)
 	if err != nil {
 		return "", err
 	}
 
-	// Create build context as tar archive
 	buildContext, err := clientWrapper.createBuildContext(topDir, cfBytes)
 	if err != nil {
 		return "", fmt.Errorf("failed to create build context: %w", err)
 	}
 
-	// Build options for Docker
-	buildOptions := types.ImageBuildOptions{
-		Tags:           []string{imageName},
-		Dockerfile:     "Containerfile",
-		Remove:         true,
-		ForceRemove:    true,
-		PullParent:     true,
-		SuppressOutput: false,
-		// Use .dockerignore file if it exists
-		Context: buildContext,
+	buildOpts := types.ImageBuildOptions{
+		Tags:        []string{imageName},
+		Dockerfile:  "Containerfile",
+		Remove:      true,
+		ForceRemove: true,
+		PullParent:  true,
 	}
 
-	// Build the image using Docker API
-	buildResponse, err := b.client.ImageBuild(ctx, buildContext, buildOptions)
+	buildResp, err := b.client.ImageBuild(ctx, buildContext, buildOpts)
 	if err != nil {
 		return "", fmt.Errorf("failed to build image: %w", err)
 	}
-	defer buildResponse.Body.Close()
+	defer buildResp.Body.Close()
 
-	// Read build output (optional, for logging)
-	buildOutput := make([]byte, 1024)
-	_, _ = buildResponse.Body.Read(buildOutput)
+	// TODO: parse build output properly instead of just discarding
+	_, _ = buildResp.Body.Read(make([]byte, 1024))
 
-	// Get the built image ID by listing images and finding our tag
 	images, err := b.client.ImageList(ctx, image.ListOptions{})
 	if err != nil {
 		return "", fmt.Errorf("failed to list images: %w", err)
 	}
 
-	// Find the image we just built
 	for _, img := range images {
 		for _, tag := range img.RepoTags {
 			if tag == imageName {
@@ -128,5 +115,5 @@ func BuildImageWithEngine(ctx context.Context, dockerClient *client.Client, topD
 		}
 	}
 
-	return "", fmt.Errorf("built image not found in image list")
+	return "", fmt.Errorf("built image not found for tag %q", imageName)
 }

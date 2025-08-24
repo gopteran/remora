@@ -83,7 +83,15 @@ func BuildImageWithDevMode(contextDir string, devMode bool) (string, error) {
 	// Load manifest from the context directory
 	manifest, err := models.LoadManifest(contextDir)
 	if err != nil {
-		return "", fmt.Errorf("failed to load manifest: %w", err)
+		return "", fmt.Errorf("FATAL: failed to load manifest.json - ensure project has valid manifest: %w", err)
+	}
+
+	// FAIL FAST: Validate manifest contains required data
+	if manifest.Name == "" {
+		return "", fmt.Errorf("FATAL: manifest.json missing required 'name' field")
+	}
+	if manifest.Version == "" {
+		return "", fmt.Errorf("FATAL: manifest.json missing required 'version' field")
 	}
 
 	// Convert manifest to container metadata
@@ -133,24 +141,36 @@ func BuildImageWithDevMode(contextDir string, devMode bool) (string, error) {
 
 // PushImage is a public wrapper for pushing images
 func PushImage(imageTag string) error {
+	// FAIL FAST: Validate image tag
+	if imageTag == "" {
+		return fmt.Errorf("FATAL: cannot push - image tag is empty")
+	}
+
 	// Create Docker client
 	dockerClient, err := NewClient()
 	if err != nil {
-		return fmt.Errorf("failed to create Docker client: %w", err)
+		return fmt.Errorf("FATAL: failed to create Docker client: %w", err)
 	}
 	defer dockerClient.client.Close()
 
-	// Generate proper tag for gopteran registry
-	registryTag := GenerateImageTag(imageTag, "gopteran")
+	// HARDCODED: Generate proper tag for private registry (cannot be changed)
+	const PRIVATE_REGISTRY = "registry.gopteran.dev"
+	registryTag := GenerateImageTag(imageTag, PRIVATE_REGISTRY)
+
+	// FAIL FAST: Verify the image exists locally before attempting to tag/push
+	_, _, err = dockerClient.client.ImageInspectWithRaw(dockerClient.ctx, imageTag)
+	if err != nil {
+		return fmt.Errorf("FATAL: image '%s' not found locally - cannot push non-existent image: %w", imageTag, err)
+	}
 
 	// Tag the image for the registry
 	if err := dockerClient.client.ImageTag(dockerClient.ctx, imageTag, registryTag); err != nil {
-		return fmt.Errorf("failed to tag image: %w", err)
+		return fmt.Errorf("FATAL: failed to tag image for registry: %w", err)
 	}
 
-	// Push with default options (no auth for now)
+	// Push with hardcoded options (private registry only)
 	options := PushOptions{
-		Registry: "gopteran",
+		Registry: PRIVATE_REGISTRY,
 		Tag:      registryTag,
 	}
 
@@ -188,16 +208,34 @@ func generateImageName(manifest *models.MinecraftManifest) string {
 
 // buildImageWithDocker builds an image using the Docker API
 func (c *Client) buildImageWithDocker(contextDir, imageName string, metadata map[string]string, devMode bool) (string, error) {
+	// FAIL FAST: Validate required parameters
+	if contextDir == "" {
+		return "", fmt.Errorf("FATAL: context directory cannot be empty")
+	}
+	if imageName == "" {
+		return "", fmt.Errorf("FATAL: image name cannot be empty")
+	}
+
+	// FAIL FAST: Ensure context directory exists and is accessible
+	if _, err := os.Stat(contextDir); os.IsNotExist(err) {
+		return "", fmt.Errorf("FATAL: context directory '%s' does not exist", contextDir)
+	}
+
 	// Prepare the Containerfile
 	cfBytes, err := PrepareContainerfile(contextDir, metadata, devMode)
 	if err != nil {
-		return "", fmt.Errorf("failed to prepare Containerfile: %w", err)
+		return "", fmt.Errorf("FATAL: failed to prepare Containerfile: %w", err)
+	}
+
+	// FAIL FAST: Ensure Containerfile was generated successfully
+	if len(cfBytes) == 0 {
+		return "", fmt.Errorf("FATAL: generated Containerfile is empty")
 	}
 
 	// Create a tar archive of the build context
 	buildContext, err := c.createBuildContext(contextDir, cfBytes)
 	if err != nil {
-		return "", fmt.Errorf("failed to create build context: %w", err)
+		return "", fmt.Errorf("FATAL: failed to create build context: %w", err)
 	}
 
 	// Convert metadata to BuildArgs format (map[string]*string)
@@ -370,6 +408,17 @@ func (c *Client) createBuildContext(contextDir string, containerfileContent []by
 
 // testImage starts a container from the image and tests that it works
 func (c *Client) testImage(imageName string) error {
+	// FAIL FAST: Validate image name
+	if imageName == "" {
+		return fmt.Errorf("FATAL: cannot test - image name is empty")
+	}
+
+	// FAIL FAST: Verify the image exists locally before testing
+	_, _, err := c.client.ImageInspectWithRaw(c.ctx, imageName)
+	if err != nil {
+		return fmt.Errorf("FATAL: image '%s' not found locally - cannot test non-existent image: %w", imageName, err)
+	}
+
 	// Create a container from the image
 	containerConfig := &container.Config{
 		Image: imageName,
@@ -388,7 +437,7 @@ func (c *Client) testImage(imageName string) error {
 	// Create the container
 	containerResp, err := c.client.ContainerCreate(c.ctx, containerConfig, hostConfig, nil, nil, "")
 	if err != nil {
-		return fmt.Errorf("failed to create test container: %w", err)
+		return fmt.Errorf("FATAL: failed to create test container: %w", err)
 	}
 
 	// Start the container

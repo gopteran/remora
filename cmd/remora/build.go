@@ -41,10 +41,10 @@ func BuildCommand() *cobra.Command {
 			}
 
 			// Call Docker container build logic with dev mode
-			imageTag := docker.BuildImageWithDevMode(contextDir, devMode)
-			// if err != nil {
-			// 	return fmt.Errorf("failed to build image: %w", err)
-			// }
+			imageTag, err := docker.BuildImageWithDevMode(contextDir, devMode)
+			if err != nil {
+				return fmt.Errorf("failed to build image: %w", err)
+			}
 
 			fmt.Println("✅ Build completed successfully")
 

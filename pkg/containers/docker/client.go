@@ -46,23 +46,24 @@ func NewClient() (*Client, error) {
 
 // BuildImage is a simplified wrapper that handles the full build process
 func BuildImage(contextDir string) error {
-	return BuildImageWithDevMode(contextDir, false)
+	_, err := BuildImageWithDevMode(contextDir, false)
+	return err
 }
 
 // BuildImageWithDevMode is a wrapper that handles the full build process with dev mode option
-func BuildImageWithDevMode(contextDir string, devMode bool) error {
+func BuildImageWithDevMode(contextDir string, devMode bool) (string, error) {
 	// Use current directory if contextDir is empty
 	if contextDir == "" {
 		var err error
 		contextDir, err = os.Getwd()
 		if err != nil {
-			return fmt.Errorf("failed to get current directory: %w", err)
+			return "", fmt.Errorf("failed to get current directory: %w", err)
 		}
 	}
 
 	dockerClient, err := NewClient()
 	if err != nil {
-		return fmt.Errorf("failed to create Docker client: %w", err)
+		return "", fmt.Errorf("failed to create Docker client: %w", err)
 	}
 	defer dockerClient.client.Close()
 
@@ -76,13 +77,13 @@ func BuildImageWithDevMode(contextDir string, devMode bool) error {
 	// Normalize the context directory path
 	contextDir, err = filepath.Abs(contextDir)
 	if err != nil {
-		return fmt.Errorf("failed to resolve context directory path: %w", err)
+		return "", fmt.Errorf("failed to resolve context directory path: %w", err)
 	}
 
 	// Load manifest from the context directory
 	manifest, err := models.LoadManifest(contextDir)
 	if err != nil {
-		return fmt.Errorf("failed to load manifest: %w", err)
+		return "", fmt.Errorf("failed to load manifest: %w", err)
 	}
 
 	// Convert manifest to container metadata
@@ -108,7 +109,7 @@ func BuildImageWithDevMode(contextDir string, devMode bool) error {
 	// Build the image using Docker API
 	imageID, err := dockerClient.buildImageWithDocker(contextDir, imageName, metadataMap, finalDevMode)
 	if err != nil {
-		return fmt.Errorf("failed to build image: %w", err)
+		return "", fmt.Errorf("failed to build image: %w", err)
 	}
 
 	containerfileType := "Containerfile"
@@ -121,20 +122,39 @@ func BuildImageWithDevMode(contextDir string, devMode bool) error {
 	// Test the image immediately after building
 	fmt.Println("🧪 Testing image...")
 	if err := dockerClient.testImage(imageName); err != nil {
-		return fmt.Errorf("image test failed: %w", err)
+		return "", fmt.Errorf("image test failed: %w", err)
 	}
 
 	fmt.Println("✅ Image works!")
 
-	// TODO: Add push functionality here when registry is configured
-	// fmt.Println("📤 Pushing image...")
-	// if err := dockerClient.pushImage(imageName); err != nil {
-	//     return fmt.Errorf("failed to push image: %w", err)
-	// }
-	// fmt.Println("🚀 Image shared!")
-	// fmt.Println("🎉 Your modpack has been shared, thank you for choosing gopteran.")
+	// Return the image name for potential pushing
+	return imageName, nil
+}
 
-	return nil
+// PushImage is a public wrapper for pushing images
+func PushImage(imageTag string) error {
+	// Create Docker client
+	dockerClient, err := NewClient()
+	if err != nil {
+		return fmt.Errorf("failed to create Docker client: %w", err)
+	}
+	defer dockerClient.client.Close()
+
+	// Generate proper tag for gopteran registry
+	registryTag := GenerateImageTag(imageTag, "gopteran")
+
+	// Tag the image for the registry
+	if err := dockerClient.client.ImageTag(dockerClient.ctx, imageTag, registryTag); err != nil {
+		return fmt.Errorf("failed to tag image: %w", err)
+	}
+
+	// Push with default options (no auth for now)
+	options := PushOptions{
+		Registry: "gopteran",
+		Tag:      registryTag,
+	}
+
+	return dockerClient.PushImage(imageTag, options)
 }
 
 // generateImageName creates an image name from the manifest

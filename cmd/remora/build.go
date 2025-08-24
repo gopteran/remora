@@ -26,8 +26,9 @@ func BuildCommand() *cobra.Command {
 				contextDir = "" // Will use current directory
 			}
 
-			// Get dev mode flag
+			// Get flags
 			devMode, _ := cmd.Flags().GetBool("dev")
+			pushMode, _ := cmd.Flags().GetBool("push")
 
 			if contextDir != "" {
 				fmt.Printf("🔨 Building container from context: %s\n", contextDir)
@@ -40,17 +41,28 @@ func BuildCommand() *cobra.Command {
 			}
 
 			// Call Docker container build logic with dev mode
-			if err := docker.BuildImageWithDevMode(contextDir, devMode); err != nil {
-				return fmt.Errorf("failed to build image: %w", err)
-			}
+			imageTag := docker.BuildImageWithDevMode(contextDir, devMode)
+			// if err != nil {
+			// 	return fmt.Errorf("failed to build image: %w", err)
+			// }
 
 			fmt.Println("✅ Build completed successfully")
+
+			// Push if requested
+			if pushMode {
+				fmt.Println("📤 Pushing image...")
+				if err := docker.PushImage(imageTag); err != nil {
+					return fmt.Errorf("failed to push image: %w", err)
+				}
+				fmt.Println("🚀 Image shared!")
+			}
 			return nil
 		},
 	}
 
-	// Add dev mode flag
+	// Add flags
 	cmd.Flags().BoolP("dev", "d", false, "Enable development mode (uses Containerfile.test)")
+	cmd.Flags().BoolP("push", "p", false, "Push the image after building")
 
 	return cmd
 }

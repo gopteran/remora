@@ -2,17 +2,22 @@ package docker
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/docker/docker/api/types"
+	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/client"
+	"github.com/docker/go-connections/nat"
 	"github.com/gopteran/remora/pkg/config"
 	"github.com/gopteran/remora/pkg/models"
 )
@@ -111,7 +116,24 @@ func BuildImageWithDevMode(contextDir string, devMode bool) error {
 		containerfileType = "Containerfile.test"
 	}
 
-	fmt.Printf("✅ Successfully built image: %s (ID: %s) using %s\n", imageName, imageID, containerfileType)
+	fmt.Printf("✅ Successfully built image: %s (ID: %s) using %s\n", imageName, imageID[:12], containerfileType)
+
+	// Test the image immediately after building
+	fmt.Println("🧪 Testing image...")
+	if err := dockerClient.testImage(imageName); err != nil {
+		return fmt.Errorf("image test failed: %w", err)
+	}
+
+	fmt.Println("✅ Image works!")
+
+	// TODO: Add push functionality here when registry is configured
+	// fmt.Println("📤 Pushing image...")
+	// if err := dockerClient.pushImage(imageName); err != nil {
+	//     return fmt.Errorf("failed to push image: %w", err)
+	// }
+	// fmt.Println("🚀 Image shared!")
+	// fmt.Println("🎉 Your modpack has been shared, thank you for choosing gopteran.")
+
 	return nil
 }
 
@@ -176,20 +198,22 @@ func (c *Client) buildImageWithDocker(contextDir, imageName string, metadata map
 	}
 
 	// Build the image using Docker API
+	fmt.Println("Building image...")
 	buildResponse, err := c.client.ImageBuild(c.ctx, buildContext, buildOptions)
 	if err != nil {
 		return "", fmt.Errorf("failed to build image with Docker: %w", err)
 	}
 	defer buildResponse.Body.Close()
 
-	// Read the build output
-	buildOutput, err := io.ReadAll(buildResponse.Body)
-	if err != nil {
-		return "", fmt.Errorf("failed to read build output: %w", err)
+	// Process build output quietly but check for errors
+	scanner := bufio.NewScanner(buildResponse.Body)
+	for scanner.Scan() {
+		line := scanner.Text()
+		// Only show errors or important messages
+		if strings.Contains(line, `"error"`) || strings.Contains(line, `"errorDetail"`) {
+			fmt.Println(line)
+		}
 	}
-
-	// Print build output for debugging
-	fmt.Print(string(buildOutput))
 
 	// Get the image ID from the built image
 	images, err := c.client.ImageList(c.ctx, image.ListOptions{})
@@ -198,15 +222,31 @@ func (c *Client) buildImageWithDocker(contextDir, imageName string, metadata map
 	}
 
 	// Find the image we just built
+	var imageID string
 	for _, img := range images {
 		for _, tag := range img.RepoTags {
 			if tag == imageName {
-				return img.ID, nil
+				imageID = img.ID
+				break
 			}
+		}
+		if imageID != "" {
+			break
 		}
 	}
 
-	return "", fmt.Errorf("built image not found in image list")
+	if imageID == "" {
+		return "", fmt.Errorf("built image not found in image list")
+	}
+
+	// Test the image
+	fmt.Println("Testing image...")
+	if err := c.testImage(imageName); err != nil {
+		return "", fmt.Errorf("image test failed: %w", err)
+	}
+	fmt.Println("Image works!!")
+
+	return imageID, nil
 }
 
 // createBuildContext creates a tar archive containing the build context
@@ -306,4 +346,93 @@ func (c *Client) createBuildContext(contextDir string, containerfileContent []by
 	}
 
 	return &buf, nil
+}
+
+// testImage starts a container from the image and tests that it works
+func (c *Client) testImage(imageName string) error {
+	// Create a container from the image
+	containerConfig := &container.Config{
+		Image: imageName,
+		ExposedPorts: map[nat.Port]struct{}{
+			"80/tcp": {},
+		},
+	}
+
+	hostConfig := &container.HostConfig{
+		PortBindings: map[nat.Port][]nat.PortBinding{
+			"80/tcp": {{HostPort: "0"}}, // Use random available port
+		},
+		AutoRemove: true, // Automatically remove container when it stops
+	}
+
+	// Create the container
+	containerResp, err := c.client.ContainerCreate(c.ctx, containerConfig, hostConfig, nil, nil, "")
+	if err != nil {
+		return fmt.Errorf("failed to create test container: %w", err)
+	}
+
+	// Start the container
+	if err := c.client.ContainerStart(c.ctx, containerResp.ID, container.StartOptions{}); err != nil {
+		return fmt.Errorf("failed to start test container: %w", err)
+	}
+
+	// Give the container a moment to start
+	time.Sleep(2 * time.Second)
+
+	// Check if container is running
+	containerInfo, err := c.client.ContainerInspect(c.ctx, containerResp.ID)
+	if err != nil {
+		return fmt.Errorf("failed to inspect test container: %w", err)
+	}
+
+	if !containerInfo.State.Running {
+		// Get container logs to see what went wrong
+		logs, _ := c.client.ContainerLogs(c.ctx, containerResp.ID, container.LogsOptions{
+			ShowStdout: true,
+			ShowStderr: true,
+		})
+		if logs != nil {
+			defer logs.Close()
+		}
+		return fmt.Errorf("test container failed to start or exited")
+	}
+
+	// Get the port that was assigned
+	var testPort string
+	for port, bindings := range containerInfo.NetworkSettings.Ports {
+		if port == "80/tcp" && len(bindings) > 0 {
+			testPort = bindings[0].HostPort
+			break
+		}
+	}
+
+	if testPort == "" {
+		return fmt.Errorf("could not find exposed port for test container")
+	}
+
+	// Try to make an HTTP request to test the container
+	testURL := fmt.Sprintf("http://localhost:%s", testPort)
+	client := &http.Client{Timeout: 5 * time.Second}
+
+	resp, err := client.Get(testURL)
+	if err != nil {
+		return fmt.Errorf("failed to connect to test container: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("test container returned status %d", resp.StatusCode)
+	}
+
+	// Read a bit of the response to ensure it's working
+	body := make([]byte, 100)
+	_, err = resp.Body.Read(body)
+	if err != nil && err != io.EOF {
+		return fmt.Errorf("failed to read response from test container: %w", err)
+	}
+
+	// Stop the container (it will be auto-removed due to AutoRemove flag)
+	c.client.ContainerStop(c.ctx, containerResp.ID, container.StopOptions{})
+
+	return nil
 }

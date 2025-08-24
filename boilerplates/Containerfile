@@ -10,7 +10,7 @@ ARG DOWNLOAD_URL={{.DownloadUrl | default "https://example.com/download"}}
 ARG GAME_VERSION={{.GameVersion | default "1.0.0"}}
 
 # Base image selection
-FROM gopteran/docker-${GAME}:${RUNTIME}
+FROM gopteran.org/docker-${GAME}/${RUNTIME}:release
 
 WORKDIR /app
 

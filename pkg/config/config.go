@@ -90,7 +90,6 @@ func Load(configPath string) (*Config, error) {
 // Save saves the configuration to file
 func Save(config *Config, path string) error {
 	viper.Set("server", config.Server)
-	viper.Set("container", config.Container)
 	viper.Set("build", config.Build)
 	viper.Set("logging", config.Logging)
 	viper.Set("templates", config.Templates)

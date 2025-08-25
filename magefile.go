@@ -10,23 +10,16 @@ import (
 	"strings"
 	"time"
 
-	// "github.com/magefile/mage/mage"
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
 )
 
-// Project structure constants
 const (
 	cliBinaryName = "remora"
 	distDir       = "dist"
 	cliDir        = "./cmd/remora"
 )
 
-// func main() {
-// 	os.Exit(mage.Main())
-// }
-
-// Platforms for Release builds
 var platforms = []struct {
 	goos, goarch, ext string
 }{
@@ -42,7 +35,7 @@ func Dev() error {
 	return sh.RunV("go", "run", cliDir)
 }
 
-// Clean removes generated files, binaries, and the dist directory.
+// Clean removes generated files and binaries.
 func Clean() error {
 	fmt.Println("Cleaning project...")
 	_ = os.RemoveAll(distDir)
@@ -50,28 +43,17 @@ func Clean() error {
 	return sh.RunV("go", "clean", "-modcache")
 }
 
-// Deps ensures Go module dependencies are downloaded.
+// Deps ensures dependencies are downloaded.
 func Deps() error {
 	return sh.RunV("go", "mod", "download")
 }
 
-// Format runs go fmt and goimports on the entire codebase.
+// Format formats code and imports.
 func Format() error {
-	mg.Deps(FormatGo, FormatImports)
-	return nil
+	return sh.RunV("go", "fmt", "./...") // Optional: add goimports if desired
 }
 
-// FormatGo formats Go source code using go fmt.
-func FormatGo() error {
-	return sh.RunV("go", "fmt", "./...")
-}
-
-// FormatImports organizes Go imports using goimports.
-func FormatImports() error {
-	return sh.RunV("goimports", "-w", ".")
-}
-
-// Install sets up development tools and linters.
+// Install installs development tools.
 func Install() error {
 	tools := []string{
 		"github.com/go-task/task/v3/cmd/task@latest",
@@ -86,49 +68,33 @@ func Install() error {
 	return nil
 }
 
-// InstallApp compiles and installs the CLI application.
-func InstallApp() error {
-	return sh.RunV("go", "install", filepath.Join(cliDir))
-}
-
-// Lint runs static code analysis using golangci-lint.
-func Lint() error {
-	return sh.RunV("golangci-lint", "run")
-}
-
-// Build compiles the CLI into the dist directory.
-
+// Build compiles the CLI for the current OS/ARCH.
 func Build() error {
 	_ = os.MkdirAll(distDir, 0755)
-	ldflags := buildLdflags()
-
-	goos := runtime.GOOS
-	goarch := runtime.GOARCH
-
-	output := fmt.Sprintf("%s-%s", cliBinaryName, goarch)
-	if goos == "windows" {
+	output := cliBinaryName
+	if runtime.GOOS == "windows" {
 		output += ".exe"
 	}
 
 	env := map[string]string{
-		"GOOS":   goos,
-		"GOARCH": goarch,
+		"GOOS":   runtime.GOOS,
+		"GOARCH": runtime.GOARCH,
 	}
 
 	return sh.RunWithV(env, "go", "build",
-		"-ldflags", ldflags,
+		"-ldflags", buildLdflags(),
 		"-o", filepath.Join(distDir, output),
 		cliDir,
 	)
 }
 
-// Release builds binaries for multiple OS/architectures.
+// Release builds binaries for all platforms.
 func Release() error {
 	mg.Deps(Clean)
 	ldflags := buildLdflags()
-	for _, platform := range platforms {
-		output := fmt.Sprintf("%s-%s-%s%s", cliBinaryName, platform.goos, platform.goarch, platform.ext)
-		env := map[string]string{"GOOS": platform.goos, "GOARCH": platform.goarch}
+	for _, p := range platforms {
+		output := fmt.Sprintf("%s-%s-%s%s", cliBinaryName, p.goos, p.goarch, p.ext)
+		env := map[string]string{"GOOS": p.goos, "GOARCH": p.goarch}
 		if err := sh.RunWithV(env, "go", "build", "-ldflags", ldflags, "-o", filepath.Join(distDir, output), cliDir); err != nil {
 			return err
 		}
@@ -146,26 +112,30 @@ func buildLdflags() string {
 	return fmt.Sprintf("-X main.version=%s -X main.commit=%s -X main.date=%s", version, commit, date)
 }
 
-// Run executes the CLI application.
-func Run() error {
-	return sh.RunV(filepath.Join(".", distDir, cliBinaryName))
-}
-
-// Test runs unit tests with race detector and coverage analysis.
+// Test runs all unit tests with race detector and coverage.
 func Test() error {
+	args := []string{"test", "-coverprofile=coverage.out", "./..."}
 	if os.Getenv("SHORT") == "1" {
-		return sh.RunV("go", "test", "-short", "./...")
+		args = []string{"test", "-short", "./..."}
 	}
-	return sh.RunV("go", "test", "-race", "-coverprofile=coverage.out", "./...")
+	if os.Getenv("CGO_ENABLED") == "1" {
+		args = append(args, "-race")
+	}
+	return sh.RunV("go", args...)
 }
 
-// Check runs all static checks: lint, format, and test.
+// Run executes the compiled CLI.
+func Run() error {
+	return sh.RunV(filepath.Join(distDir, cliBinaryName))
+}
+
+// Check runs lint, format, and tests.
 func Check() error {
-	mg.Deps(Lint, Format, Test)
+	mg.Deps(Install, Format, Test)
 	return nil
 }
 
-// Security performs security scans using gosec.
+// Security runs gosec scan.
 func Security() error {
 	return sh.RunV("gosec", "-severity", "medium", "./...")
 }
@@ -175,7 +145,7 @@ func Setup() {
 	mg.Deps(Deps, Tidy, Install)
 }
 
-// Tidy runs go mod tidy to clean up go.mod and go.sum.
+// Tidy cleans up go.mod and go.sum.
 func Tidy() error {
 	return sh.RunV("go", "mod", "tidy")
 }

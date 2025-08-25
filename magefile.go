@@ -40,7 +40,7 @@ func Clean() error {
 	fmt.Println("Cleaning project...")
 	_ = os.RemoveAll(distDir)
 	_ = os.RemoveAll("tmp")
-	return sh.RunV("go", "clean", "-modcache")
+	return sh.RunV("go", "clean", "-cache", "-modcache", "-testcache")
 }
 
 // Deps ensures dependencies are downloaded.

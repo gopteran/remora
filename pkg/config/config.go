@@ -16,14 +16,6 @@ type Config struct {
 		Port int    `mapstructure:"port"`
 	} `mapstructure:"server"`
 
-	// Container configuration
-	Container struct {
-		Registry     string `mapstructure:"registry"`
-		Organization string `mapstructure:"organization"`
-		Username     string `mapstructure:"username"`
-		Password     string `mapstructure:"password"`
-	} `mapstructure:"container"`
-
 	// Build configuration
 	Build struct {
 		Dev bool `mapstructure:"dev"`
@@ -115,4 +107,30 @@ func Save(config *Config, path string) error {
 	}
 
 	return nil
+}
+
+func InitiateDefaultConfig() *Config {
+	return &Config{
+		Server: struct {
+			Host string `mapstructure:"host"`
+			Port int    `mapstructure:"port"`
+		}{
+			Host: "0.0.0.0",
+			Port: 8080,
+		},
+		Build: struct {
+			Dev bool `mapstructure:"dev"`
+		}{
+			Dev: false,
+		},
+		Logging: struct {
+			Level  string `mapstructure:"level"`
+			Format string `mapstructure:"format"`
+			File   string `mapstructure:"file"`
+		}{
+			Level:  "info",
+			Format: "text",
+			File:   "remora.log",
+		},
+	}
 }

@@ -10,7 +10,7 @@ server:
 logging:
   level: "info"
   format: "text"
-  file: ""
+  file: "remora.log"
   
 # Build configuration
 build:

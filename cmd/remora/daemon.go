@@ -5,7 +5,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-
 func initDaemonCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "daemon",

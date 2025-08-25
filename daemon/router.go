@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/spf13/viper"
 	"github.com/gopteran/remora/pkg/models"
+	"github.com/spf13/viper"
 )
 
 // Response structures for API endpoints
@@ -23,11 +23,11 @@ type APIResponse struct {
 }
 
 type StatusResponse struct {
-	Runtime     string    `json:"runtime"`
-	Uptime      string    `json:"uptime"`
-	Version     string    `json:"version"`
-	Timestamp   time.Time `json:"timestamp"`
-	IsHealthy   bool      `json:"isHealthy"`
+	Runtime   string    `json:"runtime"`
+	Uptime    string    `json:"uptime"`
+	Version   string    `json:"version"`
+	Timestamp time.Time `json:"timestamp"`
+	IsHealthy bool      `json:"isHealthy"`
 }
 
 type BuildResponse struct {
@@ -78,12 +78,12 @@ func StartDaemonRouter() {
 	if err := dm.Start(); err != nil {
 		log.Fatalf("Failed to start daemon manager: %v", err)
 	}
-	
+
 	// Setup graceful shutdown
 	dm.SetupGracefulShutdown()
 
 	mux := http.NewServeMux()
-	
+
 	// Register endpoint handlers with middleware
 	mux.HandleFunc("/build", chainMiddleware(handleBuild, loggingMiddleware, corsMiddleware, timeoutMiddleware(30*time.Second)))
 	mux.HandleFunc("/status", chainMiddleware(handleStatus, loggingMiddleware, corsMiddleware))
@@ -136,7 +136,7 @@ func handleBuild(w http.ResponseWriter, r *http.Request) {
 
 	// Generate a build ID for tracking
 	buildID := fmt.Sprintf("build_%d", time.Now().Unix())
-	
+
 	// Here you would integrate with your container runtime
 	// For now, we'll simulate the build process
 	buildResponse := BuildResponse{
@@ -164,7 +164,7 @@ func handleStatus(w http.ResponseWriter, r *http.Request) {
 
 	dm := GetDaemonManager()
 	uptime := dm.GetUptime()
-	
+
 	status := StatusResponse{
 		Runtime:   runtime,
 		Uptime:    formatDuration(uptime),
@@ -194,7 +194,7 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 	// Get query parameters
 	containerName := r.URL.Query().Get("container")
 	tailLines := r.URL.Query().Get("tail")
-	
+
 	// Default tail to 100 lines if not specified
 	tail := 100
 	if tailLines != "" {
@@ -205,7 +205,7 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 
 	// Simulate log data
 	logs := fmt.Sprintf("Last %d lines of logs for container: %s\n[INFO] Container is running normally\n[DEBUG] Memory usage: 45MB\n[INFO] Health check passed", tail, containerName)
-	
+
 	if containerName == "" {
 		logs = fmt.Sprintf("Daemon logs (last %d lines)\n[INFO] Daemon started successfully\n[INFO] Runtime configured: docker\n[DEBUG] Listening on port 8443", tail)
 	}
@@ -232,7 +232,7 @@ func handleStop(w http.ResponseWriter, r *http.Request) {
 			writeErrorResponse(w, http.StatusInternalServerError, "Failed to stop daemon", err)
 			return
 		}
-		
+
 		writeSuccessResponse(w, "Daemon stop initiated", map[string]string{
 			"action": "daemon_stop",
 			"status": "stopping",
@@ -280,7 +280,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 
 	dm := GetDaemonManager()
 	uptime := dm.GetUptime()
-	
+
 	writeSuccessResponse(w, "Daemon is healthy", map[string]interface{}{
 		"status":    "healthy",
 		"timestamp": time.Now(),

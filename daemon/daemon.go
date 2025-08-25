@@ -47,7 +47,7 @@ func (dm *DaemonManager) Start() error {
 
 	dm.isRunning = true
 	dm.startTime = time.Now()
-	
+
 	log.Println("Daemon started successfully")
 	return nil
 }
@@ -63,7 +63,7 @@ func (dm *DaemonManager) Stop() error {
 
 	dm.isRunning = false
 	dm.cancel()
-	
+
 	log.Println("Daemon stopped successfully")
 	return nil
 }
@@ -79,7 +79,7 @@ func (dm *DaemonManager) IsRunning() bool {
 func (dm *DaemonManager) GetUptime() time.Duration {
 	dm.mutex.RLock()
 	defer dm.mutex.RUnlock()
-	
+
 	if !dm.isRunning {
 		return 0
 	}
@@ -94,11 +94,11 @@ func (dm *DaemonManager) SetupGracefulShutdown() {
 	go func() {
 		sig := <-sigChan
 		log.Printf("Received signal: %v. Initiating graceful shutdown...", sig)
-		
+
 		if err := dm.Stop(); err != nil {
 			log.Printf("Error during daemon shutdown: %v", err)
 		}
-		
+
 		// Give some time for cleanup
 		time.Sleep(2 * time.Second)
 		os.Exit(0)

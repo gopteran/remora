@@ -33,7 +33,7 @@ func TestImage(ctx context.Context, dockerClient *client.Client, imageName strin
 	}
 
 	hostConfig := &container.HostConfig{
-		AutoRemove: true, // Automatically remove container when it stops
+		AutoRemove:      true, // Automatically remove container when it stops
 		PublishAllPorts: true, // Automatically assign ports
 	}
 
@@ -112,10 +112,10 @@ func TestImage(ctx context.Context, dockerClient *client.Client, imageName strin
 
 	// Check if response looks valid (contains expected content)
 	responseStr := string(body)
-	isValid := resp.StatusCode == 200 && 
-		(strings.Contains(responseStr, "minecraft") || 
-		 strings.Contains(responseStr, "Modpack Information") ||
-		 strings.Contains(responseStr, "<title>"))
+	isValid := resp.StatusCode == 200 &&
+		(strings.Contains(responseStr, "minecraft") ||
+			strings.Contains(responseStr, "Modpack Information") ||
+			strings.Contains(responseStr, "<title>"))
 
 	result := &TestResult{
 		StatusCode: resp.StatusCode,

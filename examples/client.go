@@ -32,7 +32,7 @@ func NewDaemonClient(baseURL string) *DaemonClient {
 	tr := &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 	}
-	
+
 	return &DaemonClient{
 		baseURL: baseURL,
 		httpClient: &http.Client{
@@ -98,7 +98,7 @@ func (c *DaemonClient) BuildContainer(buildOptions models.BuildOptions) (*APIRes
 // GetLogs retrieves logs for a container or daemon
 func (c *DaemonClient) GetLogs(containerName string, tailLines int) (*APIResponse, error) {
 	url := fmt.Sprintf("%s/logs?container=%s&tail=%d", c.baseURL, containerName, tailLines)
-	
+
 	resp, err := c.httpClient.Get(url)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get logs: %w", err)

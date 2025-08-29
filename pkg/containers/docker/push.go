@@ -11,6 +11,18 @@ import (
 	"github.com/moby/moby/api/types/registry"
 )
 
+// ImagePusher handles all Docker image pushing operations
+type ImagePusher struct {
+	client *DockerClient
+}
+
+// NewImagePusher creates a new image pusher
+func NewImagePusher(dockerClient *DockerClient) *ImagePusher {
+	return &ImagePusher{
+		client: dockerClient,
+	}
+}
+
 // PushOptions contains options for pushing an image
 type PushOptions struct {
 	Registry string
@@ -19,8 +31,48 @@ type PushOptions struct {
 	Tag      string
 }
 
-// PushImage pushes an image to a registry
-func (c *Client) PushImage(imageID string, options PushOptions) error {
+// PushImage is a public wrapper for pushing images
+func PushImage(imageTag string) error {
+	// FAIL FAST: Validate image tag
+	if imageTag == "" {
+		return fmt.Errorf("FATAL: cannot push - image tag is empty")
+	}
+
+	// Create Docker client
+	dockerClient, err := NewDockerClient()
+	if err != nil {
+		return fmt.Errorf("FATAL: failed to create Docker client: %w", err)
+	}
+	defer dockerClient.Close()
+
+	pusher := NewImagePusher(dockerClient)
+
+	// HARDCODED: Generate proper tag for private registry (cannot be changed)
+	const PRIVATE_REGISTRY = "registry.gopteran.dev"
+	registryTag := GenerateImageTag(imageTag, PRIVATE_REGISTRY)
+
+	// FAIL FAST: Verify the image exists locally before attempting to tag/push
+	_, err = dockerClient.GetClient().ImageInspect(dockerClient.GetContext(), imageTag)
+	if err != nil {
+		return fmt.Errorf("FATAL: image '%s' not found locally - cannot push non-existent image: %w", imageTag, err)
+	}
+
+	// Tag the image for the registry
+	if err := dockerClient.GetClient().ImageTag(dockerClient.GetContext(), imageTag, registryTag); err != nil {
+		return fmt.Errorf("FATAL: failed to tag image for registry: %w", err)
+	}
+
+	// Push with hardcoded options (private registry only)
+	options := PushOptions{
+		Registry: PRIVATE_REGISTRY,
+		Tag:      registryTag,
+	}
+
+	return pusher.PushImageToRegistry(imageTag, options)
+}
+
+// PushImageToRegistry pushes an image to a registry
+func (p *ImagePusher) PushImageToRegistry(imageID string, options PushOptions) error {
 	fmt.Println("🚀 Pushing image...")
 
 	// FAIL FAST: Validate required parameters
@@ -54,7 +106,7 @@ func (c *Client) PushImage(imageID string, options PushOptions) error {
 	authStr := base64.URLEncoding.EncodeToString(authBytes)
 
 	// Push the image - this will fail if registry doesn't exist (which is correct behavior)
-	pushResponse, err := c.client.ImagePush(c.ctx, options.Tag, image.PushOptions{
+	pushResponse, err := p.client.GetClient().ImagePush(p.client.GetContext(), options.Tag, image.PushOptions{
 		RegistryAuth: authStr,
 	})
 	if err != nil {
@@ -110,4 +162,18 @@ func GenerateImageTag(imageName, _ string) string {
 	}
 
 	return fmt.Sprintf("%s/%s", registry, imageName)
+}
+
+// TagImageForRegistry tags an image for a specific registry
+func (p *ImagePusher) TagImageForRegistry(sourceTag, targetTag string) error {
+	return p.client.GetClient().ImageTag(p.client.GetContext(), sourceTag, targetTag)
+}
+
+// ValidateImageExists checks if an image exists locally before operations
+func (p *ImagePusher) ValidateImageExists(imageTag string) error {
+	_, err := p.client.GetClient().ImageInspect(p.client.GetContext(), imageTag)
+	if err != nil {
+		return fmt.Errorf("image '%s' not found locally: %w", imageTag, err)
+	}
+	return nil
 }

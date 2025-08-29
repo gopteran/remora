@@ -13,6 +13,18 @@ import (
 	"github.com/moby/moby/client"
 )
 
+// ImageTester handles all Docker image testing operations
+type ImageTester struct {
+	client *DockerClient
+}
+
+// NewImageTester creates a new image tester
+func NewImageTester(dockerClient *DockerClient) *ImageTester {
+	return &ImageTester{
+		client: dockerClient,
+	}
+}
+
 // TestResult represents the result of testing a container image
 type TestResult struct {
 	Success    bool
@@ -22,7 +34,107 @@ type TestResult struct {
 }
 
 // TestImage tests a built container image by starting it and making an HTTP request
-func TestImage(ctx context.Context, dockerClient *client.Client, imageName string) (*TestResult, error) {
+func (t *ImageTester) TestImage(imageName string) error {
+	// FAIL FAST: Validate image name
+	if imageName == "" {
+		return fmt.Errorf("FATAL: cannot test - image name is empty")
+	}
+
+	// FAIL FAST: Verify the image exists locally before testing
+	_, err := t.client.GetClient().ImageInspect(t.client.GetContext(), imageName)
+	if err != nil {
+		return fmt.Errorf("FATAL: image '%s' not found locally - cannot test non-existent image: %w", imageName, err)
+	}
+
+	// Create a container from the image
+	containerConfig := &container.Config{
+		Image: imageName,
+		ExposedPorts: map[nat.Port]struct{}{
+			"80/tcp": {},
+		},
+	}
+
+	hostConfig := &container.HostConfig{
+		PortBindings: map[nat.Port][]nat.PortBinding{
+			"80/tcp": {{HostPort: "0"}}, // Use random available port
+		},
+		AutoRemove: true, // Automatically remove container when it stops
+	}
+
+	// Create the container
+	containerResp, err := t.client.GetClient().ContainerCreate(t.client.GetContext(), containerConfig, hostConfig, nil, nil, "")
+	if err != nil {
+		return fmt.Errorf("FATAL: failed to create test container: %w", err)
+	}
+
+	// Start the container
+	if err := t.client.GetClient().ContainerStart(t.client.GetContext(), containerResp.ID, container.StartOptions{}); err != nil {
+		return fmt.Errorf("failed to start test container: %w", err)
+	}
+
+	// Give the container a moment to start
+	time.Sleep(2 * time.Second)
+
+	// Check if container is running
+	containerInfo, err := t.client.GetClient().ContainerInspect(t.client.GetContext(), containerResp.ID)
+	if err != nil {
+		return fmt.Errorf("failed to inspect test container: %w", err)
+	}
+
+	if !containerInfo.State.Running {
+		// Get container logs to see what went wrong
+		logs, _ := t.client.GetClient().ContainerLogs(t.client.GetContext(), containerResp.ID, container.LogsOptions{
+			ShowStdout: true,
+			ShowStderr: true,
+		})
+		if logs != nil {
+			defer logs.Close()
+		}
+		return fmt.Errorf("test container failed to start or exited")
+	}
+
+	// Get the port that was assigned
+	var testPort string
+	for port, bindings := range containerInfo.NetworkSettings.Ports {
+		if port == "80/tcp" && len(bindings) > 0 {
+			testPort = bindings[0].HostPort
+			break
+		}
+	}
+
+	if testPort == "" {
+		return fmt.Errorf("could not find exposed port for test container")
+	}
+
+	// Try to make an HTTP request to test the container
+	testURL := fmt.Sprintf("http://localhost:%s", testPort)
+	client := &http.Client{Timeout: 5 * time.Second}
+
+	resp, err := client.Get(testURL)
+	if err != nil {
+		return fmt.Errorf("failed to connect to test container: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("test container returned status %d", resp.StatusCode)
+	}
+
+	// Read a bit of the response to ensure it's working
+	body := make([]byte, 100)
+	_, err = resp.Body.Read(body)
+	if err != nil && err != io.EOF {
+		return fmt.Errorf("failed to read response from test container: %w", err)
+	}
+
+	// Stop the container (it will be auto-removed due to AutoRemove flag)
+	t.client.GetClient().ContainerStop(t.client.GetContext(), containerResp.ID, container.StopOptions{})
+
+	return nil
+}
+
+// TestImageDetailed tests a built container image and returns detailed results
+func (t *ImageTester) TestImageDetailed(imageName string) (*TestResult, error) {
 	// Create container configuration
 	exposedPorts := make(nat.PortSet)
 	exposedPorts["80/tcp"] = struct{}{}
@@ -38,7 +150,7 @@ func TestImage(ctx context.Context, dockerClient *client.Client, imageName strin
 	}
 
 	// Create container
-	createResp, err := dockerClient.ContainerCreate(ctx, containerConfig, hostConfig, nil, nil, "")
+	createResp, err := t.client.GetClient().ContainerCreate(t.client.GetContext(), containerConfig, hostConfig, nil, nil, "")
 	if err != nil {
 		return &TestResult{
 			Success: false,
@@ -49,7 +161,7 @@ func TestImage(ctx context.Context, dockerClient *client.Client, imageName strin
 	containerID := createResp.ID
 
 	// Start container
-	if err := dockerClient.ContainerStart(ctx, containerID, container.StartOptions{}); err != nil {
+	if err := t.client.GetClient().ContainerStart(t.client.GetContext(), containerID, container.StartOptions{}); err != nil {
 		return &TestResult{
 			Success: false,
 			Message: fmt.Sprintf("Failed to start test container: %v", err),
@@ -60,9 +172,9 @@ func TestImage(ctx context.Context, dockerClient *client.Client, imageName strin
 	time.Sleep(2 * time.Second)
 
 	// Get container info to find the assigned port
-	containerInfo, err := dockerClient.ContainerInspect(ctx, containerID)
+	containerInfo, err := t.client.GetClient().ContainerInspect(t.client.GetContext(), containerID)
 	if err != nil {
-		dockerClient.ContainerStop(ctx, containerID, container.StopOptions{})
+		t.client.GetClient().ContainerStop(t.client.GetContext(), containerID, container.StopOptions{})
 		return &TestResult{
 			Success: false,
 			Message: fmt.Sprintf("Failed to inspect test container: %v", err),
@@ -74,7 +186,7 @@ func TestImage(ctx context.Context, dockerClient *client.Client, imageName strin
 	if ports, exists := containerInfo.NetworkSettings.Ports["80/tcp"]; exists && len(ports) > 0 {
 		testPort = ports[0].HostPort
 	} else {
-		dockerClient.ContainerStop(ctx, containerID, container.StopOptions{})
+		t.client.GetClient().ContainerStop(t.client.GetContext(), containerID, container.StopOptions{})
 		return &TestResult{
 			Success: false,
 			Message: "No port mapping found for container",
@@ -89,7 +201,7 @@ func TestImage(ctx context.Context, dockerClient *client.Client, imageName strin
 
 	resp, err := httpClient.Get(testURL)
 	if err != nil {
-		dockerClient.ContainerStop(ctx, containerID, container.StopOptions{})
+		t.client.GetClient().ContainerStop(t.client.GetContext(), containerID, container.StopOptions{})
 		return &TestResult{
 			Success: false,
 			Message: fmt.Sprintf("Failed to connect to container: %v", err),
@@ -100,7 +212,7 @@ func TestImage(ctx context.Context, dockerClient *client.Client, imageName strin
 	// Read response
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		dockerClient.ContainerStop(ctx, containerID, container.StopOptions{})
+		t.client.GetClient().ContainerStop(t.client.GetContext(), containerID, container.StopOptions{})
 		return &TestResult{
 			Success: false,
 			Message: fmt.Sprintf("Failed to read response: %v", err),
@@ -108,7 +220,7 @@ func TestImage(ctx context.Context, dockerClient *client.Client, imageName strin
 	}
 
 	// Stop container (it will be auto-removed due to AutoRemove)
-	dockerClient.ContainerStop(ctx, containerID, container.StopOptions{})
+	t.client.GetClient().ContainerStop(t.client.GetContext(), containerID, container.StopOptions{})
 
 	// Check if response looks valid (contains expected content)
 	responseStr := string(body)
@@ -134,8 +246,8 @@ func TestImage(ctx context.Context, dockerClient *client.Client, imageName strin
 }
 
 // CleanupTestContainers removes any leftover test containers
-func CleanupTestContainers(ctx context.Context, dockerClient *client.Client) error {
-	containers, err := dockerClient.ContainerList(ctx, container.ListOptions{All: true})
+func (t *ImageTester) CleanupTestContainers() error {
+	containers, err := t.client.GetClient().ContainerList(t.client.GetContext(), container.ListOptions{All: true})
 	if err != nil {
 		return err
 	}
@@ -143,11 +255,35 @@ func CleanupTestContainers(ctx context.Context, dockerClient *client.Client) err
 	for _, cont := range containers {
 		for _, name := range cont.Names {
 			if strings.Contains(name, "test-") {
-				dockerClient.ContainerStop(ctx, cont.ID, container.StopOptions{})
-				dockerClient.ContainerRemove(ctx, cont.ID, container.RemoveOptions{Force: true})
+				t.client.GetClient().ContainerStop(t.client.GetContext(), cont.ID, container.StopOptions{})
+				t.client.GetClient().ContainerRemove(t.client.GetContext(), cont.ID, container.RemoveOptions{Force: true})
 			}
 		}
 	}
 
 	return nil
+}
+
+// TestImage tests a built container image by starting it and making an HTTP request (backward compatibility)
+func TestImage(ctx context.Context, dockerClient *client.Client, imageName string) (*TestResult, error) {
+	// Create a DockerClient wrapper from the raw client
+	dockerClientWrapper := &DockerClient{
+		ctx:    ctx,
+		client: dockerClient,
+	}
+
+	tester := NewImageTester(dockerClientWrapper)
+	return tester.TestImageDetailed(imageName)
+}
+
+// CleanupTestContainers removes any leftover test containers (backward compatibility)
+func CleanupTestContainers(ctx context.Context, dockerClient *client.Client) error {
+	// Create a DockerClient wrapper from the raw client
+	dockerClientWrapper := &DockerClient{
+		ctx:    ctx,
+		client: dockerClient,
+	}
+
+	tester := NewImageTester(dockerClientWrapper)
+	return tester.CleanupTestContainers()
 }

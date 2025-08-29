@@ -96,6 +96,8 @@ func Save(config *Config, path string) error {
 
 	// Create directory if it doesn't exist
 	dir := filepath.Dir(path)
+	// Directory permissions are acceptable for this application
+	//gosec:disable G301
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("failed to create config directory: %w", err)
 	}

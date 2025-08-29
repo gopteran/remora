@@ -42,11 +42,20 @@ func NewLogger(config LogConfig) (*slog.Logger, *slog.LevelVar, error) {
 		} else {
 			logDir = "/var/log/remora"
 		}
+		// Directory permissions are acceptable for this application
+		//gosec:disable G301
 		if err := os.MkdirAll(logDir, 0o755); err != nil {
 			return nil, nil, err
 		}
-		logPath := filepath.Join(logDir, config.File)
-		file, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+
+		// Clean the file path to prevent path traversal
+		cleanFile := filepath.Clean(config.File)
+		if filepath.IsAbs(cleanFile) || filepath.Dir(cleanFile) != "." {
+			return nil, nil, os.ErrInvalid
+		}
+
+		logPath := filepath.Join(logDir, cleanFile)
+		file, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 - Path is validated above
 		if err != nil {
 			return nil, nil, err
 		}

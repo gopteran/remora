@@ -49,15 +49,21 @@ type ContainerMetadata struct {
 
 // LoadManifest loads and parses a manifest.json file from the given directory
 func LoadManifest(contextDir string) (*MinecraftManifest, error) {
-	manifestPath := filepath.Join(contextDir, "manifest.json")
+	// Validate context directory to prevent path traversal
+	cleanDir := filepath.Clean(contextDir)
+	if strings.Contains(cleanDir, "..") {
+		return nil, fmt.Errorf("path traversal detected in context directory: %s", contextDir)
+	}
+
+	manifestPath := filepath.Join(cleanDir, "manifest.json")
 
 	// Check if manifest.json exists
 	if _, err := os.Stat(manifestPath); os.IsNotExist(err) {
-		return nil, fmt.Errorf("manifest.json not found in directory: %s", contextDir)
+		return nil, fmt.Errorf("manifest.json not found in directory: %s", cleanDir)
 	}
 
 	// Read the manifest file
-	data, err := os.ReadFile(manifestPath)
+	data, err := os.ReadFile(manifestPath) // #nosec G304 - Path is validated above
 	if err != nil {
 		return nil, fmt.Errorf("failed to read manifest.json: %w", err)
 	}

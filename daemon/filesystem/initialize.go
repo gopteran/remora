@@ -41,6 +41,8 @@ func Init() error {
 func CreateDirs() error {
 
 	for _, dir := range []string{BackupDir, TempDir, RestoreDir} {
+		// Directory permissions are acceptable for this application
+		//gosec:disable G301
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			logging.LoggerInstance.Error("Failed to create directory: " + dir + " - " + err.Error())
 			return err

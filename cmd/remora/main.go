@@ -14,8 +14,12 @@ func main() {
 		Long:  "Remora is a CLI tool for building container images from game modpack manifests.",
 	}
 
-	// Add build command
+	// Add commands
 	rootCmd.AddCommand(BuildCommand())
+	rootCmd.AddCommand(createInitCommand())
+	rootCmd.AddCommand(createListCommand())
+	rootCmd.AddCommand(createPushCommand())
+	rootCmd.AddCommand(initDaemonCmd())
 
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)

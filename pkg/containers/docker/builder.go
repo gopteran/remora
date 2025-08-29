@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"text/template"
 
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/client"
 	"github.com/gopteran/remora/boilerplates"
+	"github.com/moby/moby/api/types/build"
+	"github.com/moby/moby/api/types/image"
+	"github.com/moby/moby/client"
 )
 
 // Builder wraps Docker functionality for building images
@@ -85,7 +85,7 @@ func BuildImageWithEngine(ctx context.Context, dockerClient *client.Client, topD
 		return "", fmt.Errorf("failed to create build context: %w", err)
 	}
 
-	buildOpts := types.ImageBuildOptions{
+	buildOpts := build.ImageBuildOptions{
 		Tags:        []string{imageName},
 		Dockerfile:  "Containerfile",
 		Remove:      true,

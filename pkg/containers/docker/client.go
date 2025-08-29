@@ -13,13 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/client"
 	"github.com/docker/go-connections/nat"
 	"github.com/gopteran/remora/pkg/config"
 	"github.com/gopteran/remora/pkg/models"
+	"github.com/moby/moby/api/types/build"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/image"
+	"github.com/moby/moby/client"
 )
 
 // Client wraps Docker client functionality
@@ -158,7 +158,7 @@ func PushImage(imageTag string) error {
 	registryTag := GenerateImageTag(imageTag, PRIVATE_REGISTRY)
 
 	// FAIL FAST: Verify the image exists locally before attempting to tag/push
-	_, _, err = dockerClient.client.ImageInspectWithRaw(dockerClient.ctx, imageTag)
+	_, err = dockerClient.client.ImageInspect(dockerClient.ctx, imageTag)
 	if err != nil {
 		return fmt.Errorf("FATAL: image '%s' not found locally - cannot push non-existent image: %w", imageTag, err)
 	}
@@ -245,7 +245,7 @@ func (c *Client) buildImageWithDocker(contextDir, imageName string, metadata map
 	}
 
 	// Build options for the image
-	buildOptions := types.ImageBuildOptions{
+	buildOptions := build.ImageBuildOptions{
 		Tags:           []string{imageName},
 		Dockerfile:     "Containerfile",
 		Remove:         true,
@@ -414,7 +414,7 @@ func (c *Client) testImage(imageName string) error {
 	}
 
 	// FAIL FAST: Verify the image exists locally before testing
-	_, _, err := c.client.ImageInspectWithRaw(c.ctx, imageName)
+	_, err := c.client.ImageInspect(c.ctx, imageName)
 	if err != nil {
 		return fmt.Errorf("FATAL: image '%s' not found locally - cannot test non-existent image: %w", imageName, err)
 	}

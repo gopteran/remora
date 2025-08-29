@@ -37,7 +37,7 @@ func BuildCommand() *cobra.Command {
 			}
 
 			if devMode {
-				fmt.Println("🧪 Development mode enabled - using Containerfile.test")
+				fmt.Println("🧪 Development mode enabled - using test file")
 			}
 
 			// Call Docker container build logic with dev mode

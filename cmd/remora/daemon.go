@@ -1,4 +1,4 @@
-package main
+package remora
 
 import (
 	"github.com/gopteran/remora/daemon"

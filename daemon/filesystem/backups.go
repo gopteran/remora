@@ -43,7 +43,8 @@ func BackupFile(sourcePath string) (string, error) {
 	}
 
 	// Open source file
-	srcFile, err := os.Open(sourcePath) // #nosec G304 - Path is validated above
+	//gosec:disable G304 // Path is validated above
+	srcFile, err := os.Open(sourcePath)
 	if err != nil {
 		logging.LoggerInstance.Error("Failed to open source file: " + err.Error())
 		return "", err
@@ -51,7 +52,8 @@ func BackupFile(sourcePath string) (string, error) {
 	defer srcFile.Close()
 
 	// Create backup file
-	backupFile, err := os.Create(backupPath) // #nosec G304 - Path is constructed safely
+	//gosec:disable G304 // Path is constructed safely
+	backupFile, err := os.Create(backupPath)
 	if err != nil {
 		logging.LoggerInstance.Error("Failed to create backup file: " + err.Error())
 		return "", err
@@ -153,7 +155,8 @@ func copyFile(src, dst string) error {
 		return fmt.Errorf("invalid destination path: %w", err)
 	}
 
-	sourceFile, err := os.Open(src) // #nosec G304 - Path is validated above
+	//gosec:disable G304 // Path is validated above
+	sourceFile, err := os.Open(src)
 	if err != nil {
 		return err
 	}
@@ -172,7 +175,8 @@ func copyFile(src, dst string) error {
 		return err
 	}
 
-	destFile, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode()) // #nosec G304 - Path is validated above
+	//gosec:disable G304 // Path is validated above
+	destFile, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode())
 	if err != nil {
 		return err
 	}

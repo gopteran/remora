@@ -17,13 +17,14 @@ import (
 const (
 	cliBinaryName = "remora"
 	distDir       = "dist"
-	cliDir        = "./cmd/remora"
+	cliDir        = "."
 )
 
 var platforms = []struct {
 	goos, goarch, ext string
 }{
-	{"windows", "amd64", ".exe"},
+	// The podman package currently does not compile for windows..
+	// {"windows", "amd64", ".exe"},
 	{"linux", "amd64", ""},
 	{"darwin", "amd64", ""},
 	{"darwin", "arm64", ""},

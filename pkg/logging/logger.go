@@ -55,7 +55,8 @@ func NewLogger(config LogConfig) (*slog.Logger, *slog.LevelVar, error) {
 		}
 
 		logPath := filepath.Join(logDir, cleanFile)
-		file, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 - Path is validated above
+		//gosec:disable G304 // Path is validated above
+		file, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
 			return nil, nil, err
 		}

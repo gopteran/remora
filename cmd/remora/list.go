@@ -1,4 +1,4 @@
-package main
+package remora
 
 import (
 	"fmt"
@@ -10,15 +10,29 @@ import (
 
 func createListCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "list [resource]",
-		Short: "List available resources",
-		Long:  "List available resources such as images, containers, or manifests.",
-		Args:  cobra.MaximumNArgs(1),
+		Use:     "list [resource]",
+		Aliases: []string{"ls"},
+		Short:   "List container resources (images, containers)",
+		Long: `List available container resources managed by Remora.
+
+Supported resource types:
+  images, image, img       List container images
+  containers, container    List containers (running by default)
+
+Examples:
+  remora list                    # List images (default)
+  remora list images             # List all images
+  remora list containers         # List running containers
+  remora list containers --all   # List all containers (including stopped)
+  remora list --quiet            # Show only IDs`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			resource := "images" // default
 			if len(args) > 0 {
 				resource = strings.ToLower(args[0])
 			}
+
+			fmt.Printf("📋 Listing %s...\n", resource)
 
 			switch resource {
 			case "images", "image", "img":
@@ -26,7 +40,7 @@ func createListCommand() *cobra.Command {
 			case "containers", "container", "cont":
 				return listContainers(cmd)
 			default:
-				return fmt.Errorf("unknown resource type: %s. Available: images, containers", resource)
+				return fmt.Errorf("unknown resource type: %s\n\nSupported types:\n  • images, image, img\n  • containers, container", resource)
 			}
 		},
 	}

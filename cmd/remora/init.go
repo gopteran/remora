@@ -1,40 +1,56 @@
-package main
+package remora
 
 import (
-	"fmt"
 	"os"
+	"path/filepath"
 
-	"github.com/gopteran/remora/pkg/config"
+	"github.com/gopteran/remora/daemon/filesystem"
+	"github.com/gopteran/remora/boilerplates"
+	"github.com/gopteran/remora/pkg/logging"
 	"github.com/spf13/cobra"
 )
 
 func createInitCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Initialize the Remora configuration",
-		Long:  "Initialize the Remora configuration with default values.",
-		Run: func(cmd *cobra.Command, args []string) {
-			// Use InitiateDefaultConfig
-			cfg := config.InitiateDefaultConfig()
-
-			// Optional: allow user to specify path
-			path, _ := cmd.Flags().GetString("config")
-			if path == "" {
-				path = "config.yaml"
+		Short: "Initialize Remora project",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			force, _ := cmd.Flags().GetBool("force")
+			if force {
+				logging.LoggerInstance.Warn("Force initialization enabled")
 			}
 
-			// Save configuration
-			if err := config.Save(cfg, path); err != nil {
-				cmd.PrintErrf("Failed to save config to %s: %v\n", path, err)
-				os.Exit(1)
+			// Initialize the filesystem
+			if err := filesystem.Init(); err != nil {
+				logging.LoggerInstance.Error("Failed to initialize filesystem: " + err.Error())
+				return err
 			}
 
-			fmt.Printf("Default configuration saved to %s\n", path)
+			// Create the config.yml file in the correct directory
+			configFilePath := filepath.Join(filesystem.ConfigDir, "config.yml")
+
+			// Check if file exists already
+			if _, err := os.Stat(configFilePath); err == nil && !force {
+				logging.LoggerInstance.Warn("config.yml already exists (use --force to overwrite)")
+				return nil
+			}
+
+			content, err := boilerplates.GetFile("config.yml")
+			if err != nil {
+				logging.LoggerInstance.Error("Failed to read boilerplate config.yml: " + err.Error())
+				return err
+			}
+
+			if err := os.WriteFile(configFilePath, content, 0644); err != nil {
+				logging.LoggerInstance.Error("Failed to write config.yml: " + err.Error())
+				return err
+			}
+
+			logging.LoggerInstance.Info("Created config.yml successfully")
+			return nil
 		},
 	}
 
-	// Add flag to override config path
-	cmd.Flags().StringP("config", "c", "", "Path to configuration file")
-
+	cmd.Flags().BoolP("force", "f", false, "Overwrite existing files")
 	return cmd
 }

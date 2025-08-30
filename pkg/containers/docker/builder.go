@@ -342,7 +342,8 @@ func (b *ImageBuilder) CreateBuildContext(contextDir string, containerfileConten
 
 		// If it's a regular file, write its content
 		if info.Mode().IsRegular() {
-			file, err := os.Open(path) // #nosec G304 - Path comes from filepath.Walk, already validated
+			//gosec:disable G304 // Path comes from filepath.Walk, already validated
+			file, err := os.Open(path)
 			if err != nil {
 				return err
 			}

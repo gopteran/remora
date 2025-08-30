@@ -1,4 +1,4 @@
-package main
+package remora
 
 import (
 	"fmt"
@@ -14,8 +14,23 @@ func BuildCommand() *cobra.Command {
 		SuggestFor: []string{
 			"create", "assemble", "buld", "buil", "bld", "buid",
 		},
-		Short:             "Build a container image",
-		Long:              "Build a container image from the specified context directory and Containerfile/Dockerfile.",
+		Short: "Build a container image from a Minecraft modpack manifest",
+		Long: `Build a container image from a Minecraft modpack manifest.
+
+This command reads a manifest.json file from the context directory (or current directory)
+and builds a container image using the appropriate Containerfile template. The manifest
+provides metadata about the modpack including name, version, and mod information.
+
+The build process:
+1. Validates the manifest.json file
+2. Generates a Containerfile from templates
+3. Builds the container image using Docker
+4. Tests the built image
+
+Examples:
+  remora build                    # Build from current directory
+  remora build ./my-modpack       # Build from specific directory
+  remora build --dev              # Build using development/test Image`,
 		DisableAutoGenTag: true,
 		Args:              cobra.MaximumNArgs(1), // accepts 0 or 1 arg (context dir)
 		RunE: func(cmd *cobra.Command, args []string) error {

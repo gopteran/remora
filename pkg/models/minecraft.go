@@ -1,5 +1,6 @@
 package models
 
+// Minecraft specific structures and functions
 import (
 	"encoding/json"
 	"fmt"
@@ -63,7 +64,8 @@ func LoadManifest(contextDir string) (*MinecraftManifest, error) {
 	}
 
 	// Read the manifest file
-	data, err := os.ReadFile(manifestPath) // #nosec G304 - Path is validated above
+	//gosec:disable G304 // Path is validated above
+	data, err := os.ReadFile(manifestPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read manifest.json: %w", err)
 	}

@@ -12,6 +12,7 @@ var (
 	BackupDir  string
 	TempDir    string
 	RestoreDir string
+	ConfigDir  string
 )
 
 func Init() error {
@@ -22,17 +23,21 @@ func Init() error {
 		BackupDir = filepath.Join(base, "backups")
 		TempDir = filepath.Join(base, "tmp")
 		RestoreDir = filepath.Join(base, "restores")
+		ConfigDir = filepath.Join(base, "config")
 	} else {
 		base := "/var/lib/remora"
 		BackupDir = filepath.Join(base, "backups")
 		TempDir = filepath.Join(base, "tmp")
 		RestoreDir = filepath.Join(base, "restores")
+		ConfigDir = filepath.Join(base, "config")
 	}
 
 	logging.LoggerInstance.Info("Filesystem paths initialized")
 	logging.LoggerInstance.Debug("BackupDir: " + BackupDir)
 	logging.LoggerInstance.Debug("TempDir: " + TempDir)
 	logging.LoggerInstance.Debug("RestoreDir: " + RestoreDir)
+	logging.LoggerInstance.Debug("ConfigDir: " + ConfigDir)
+	
 
 	return nil
 }

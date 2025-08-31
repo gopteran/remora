@@ -37,7 +37,6 @@ func Init() error {
 	logging.LoggerInstance.Debug("TempDir: " + TempDir)
 	logging.LoggerInstance.Debug("RestoreDir: " + RestoreDir)
 	logging.LoggerInstance.Debug("ConfigDir: " + ConfigDir)
-	
 
 	return nil
 }

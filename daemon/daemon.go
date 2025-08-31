@@ -13,11 +13,12 @@ import (
 
 // DaemonManager manages the daemon lifecycle
 type DaemonManager struct {
-	isRunning bool
-	startTime time.Time
-	mutex     sync.RWMutex
-	ctx       context.Context
-	cancel    context.CancelFunc
+	isRunning       bool
+	startTime       time.Time
+	mutex           sync.RWMutex
+	ctx             context.Context
+	cancel          context.CancelFunc
+	systemdNotifier *SystemdNotifier
 }
 
 var daemonManager *DaemonManager
@@ -28,9 +29,10 @@ func GetDaemonManager() *DaemonManager {
 	once.Do(func() {
 		ctx, cancel := context.WithCancel(context.Background())
 		daemonManager = &DaemonManager{
-			isRunning: false,
-			ctx:       ctx,
-			cancel:    cancel,
+			isRunning:       false,
+			ctx:             ctx,
+			cancel:          cancel,
+			systemdNotifier: NewSystemdNotifier(),
 		}
 	})
 	return daemonManager
@@ -48,7 +50,21 @@ func (dm *DaemonManager) Start() error {
 	dm.isRunning = true
 	dm.startTime = time.Now()
 
+	// Notify systemd that we're starting
+	if err := dm.systemdNotifier.NotifyStatus("Starting Remora daemon"); err != nil {
+		log.Printf("Warning: Failed to notify systemd of startup status: %v", err)
+	}
+
 	log.Println("Daemon started successfully")
+
+	// Start watchdog if enabled
+	dm.StartWatchdog()
+
+	// Notify systemd that we're ready
+	if err := dm.systemdNotifier.NotifyReady(); err != nil {
+		log.Printf("Warning: Failed to notify systemd of readiness: %v", err)
+	}
+
 	return nil
 }
 
@@ -59,6 +75,11 @@ func (dm *DaemonManager) Stop() error {
 
 	if !dm.isRunning {
 		return fmt.Errorf("daemon is not running")
+	}
+
+	// Notify systemd that we're stopping
+	if err := dm.systemdNotifier.NotifyStopping(); err != nil {
+		log.Printf("Warning: Failed to notify systemd of stopping: %v", err)
 	}
 
 	dm.isRunning = false
@@ -84,6 +105,45 @@ func (dm *DaemonManager) GetUptime() time.Duration {
 		return 0
 	}
 	return time.Since(dm.startTime)
+}
+
+// UpdateStatus sends a status update to systemd
+func (dm *DaemonManager) UpdateStatus(status string) error {
+	return dm.systemdNotifier.NotifyStatus(status)
+}
+
+// StartWatchdog starts the systemd watchdog if enabled
+func (dm *DaemonManager) StartWatchdog() {
+	interval, err := dm.systemdNotifier.GetWatchdogInterval()
+	if err != nil {
+		log.Printf("Failed to get watchdog interval: %v", err)
+		return
+	}
+
+	if interval == 0 {
+		log.Println("Systemd watchdog not enabled")
+		return
+	}
+
+	log.Printf("Starting systemd watchdog with interval: %v", interval)
+
+	// Send watchdog pings at half the interval to be safe
+	ticker := time.NewTicker(interval / 2)
+	go func() {
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				if dm.IsRunning() {
+					if err := dm.systemdNotifier.NotifyWatchdog(); err != nil {
+						log.Printf("Failed to send watchdog ping: %v", err)
+					}
+				}
+			case <-dm.ctx.Done():
+				return
+			}
+		}
+	}()
 }
 
 // SetupGracefulShutdown sets up signal handlers for graceful shutdown

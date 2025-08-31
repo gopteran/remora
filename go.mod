@@ -3,6 +3,7 @@ module github.com/gopteran/remora
 go 1.25.0
 
 require (
+	github.com/coreos/go-systemd/v22 v22.6.0
 	github.com/docker/go-connections v0.6.0
 	github.com/magefile/mage v1.14.0
 	github.com/moby/moby/api v1.52.0-alpha.1

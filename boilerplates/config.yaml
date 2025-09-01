@@ -18,3 +18,8 @@ logging:
 # Build configuration
 build:
   dev: true  # Set to true to use Containerfile.test instead of Containerfile
+
+# CurseForge API configuration
+curseforge:
+  api_key: ""  # Your CurseForge API key for fetching server packs
+  directory: ""  # Path to the directory to store downloaded packs via remora

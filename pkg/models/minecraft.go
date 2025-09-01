@@ -33,6 +33,11 @@ type MinecraftManifest struct {
 	} `json:"files"`
 
 	Overrides string `json:"overrides,omitempty"`
+
+	// Server pack information (from CurseForge API)
+	IsServerPack     bool `json:"isServerPack,omitempty"`
+	ServerPackFileID int  `json:"serverPackFileId,omitempty"`
+	ModID            int  `json:"modId,omitempty"` // CurseForge mod ID
 }
 
 // ContainerMetadata represents the metadata needed for container building

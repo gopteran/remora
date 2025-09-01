@@ -23,14 +23,20 @@ provides metadata about the modpack including name, version, and mod information
 
 The build process:
 1. Validates the manifest.json file
-2. Generates a Containerfile from templates
-3. Builds the container image using Docker
-4. Tests the built image
+2. Resolves server pack (fetches from CurseForge API or filters client-only mods)
+3. Generates a Containerfile from templates
+4. Builds the container image using Docker
+5. Tests the built image
+
+Server Pack Resolution:
+• If manifest contains CurseForge metadata and API key is configured, fetches dedicated server pack
+• Otherwise filters out known client-only mods from the manifest
+• Saves resolved server manifest as manifest.server.json for reference
 
 Examples:
-  remora build                    # Build from current directory
+  remora build                    # Build from current directory (auto-resolves server pack)
   remora build ./my-modpack       # Build from specific directory
-  remora build --dev              # Build using development/test Image`,
+  remora build --dev              # Build using development/test image`,
 		DisableAutoGenTag: true,
 		Args:              cobra.MaximumNArgs(1), // accepts 0 or 1 arg (context dir)
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -43,7 +49,7 @@ Examples:
 
 			// Get flags
 			devMode, _ := cmd.Flags().GetBool("dev")
-			pushMode, _ := cmd.Flags().GetBool("push")
+			pushMode := true
 
 			if contextDir != "" {
 				fmt.Printf("🔨 Building container from context: %s\n", contextDir)

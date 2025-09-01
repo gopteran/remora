@@ -15,16 +15,25 @@ func Main() {
 
 Remora simplifies the process of containerizing Minecraft modpacks by:
 • Reading modpack manifests (manifest.json)
-• Generating appropriate Containerfiles
+• Automatically resolving server packs from client manifests
+• Fetching server pack data from CurseForge API
+• Generating appropriate Containerfiles for server deployment
 • Building OCI-compliant container images
 • Managing container lifecycle (list, push, etc.)
 • Providing daemon services for automation
 
 Common workflows:
-  remora init                     # Initialize configuration
-  remora build                    # Build image from manifest
-  remora list images              # List built images
-  remora push my-modpack:latest   # Push to registry
+  remora init                           # Initialize configuration
+  remora curseforge enhance 1298402 6888024  # Add CurseForge metadata to manifest
+  remora build                          # Build server image (auto-resolves server pack)
+  remora list images                    # List built images
+  remora push my-modpack:latest         # Push to registry
+
+Server Pack Resolution:
+  Remora automatically detects client manifests and resolves them to server packs by:
+  • Using CurseForge API to fetch dedicated server packs when available
+  • Filtering out client-only mods as a fallback
+  • Ensuring containers are suitable for server deployment
 
 For more information about each command, use:
   remora <command> --help`,
@@ -34,6 +43,7 @@ For more information about each command, use:
 	rootCmd.AddCommand(BuildCommand())
 	rootCmd.AddCommand(createInitCommand())
 	rootCmd.AddCommand(createListCommand())
+	rootCmd.AddCommand(createCurseForgeCommand())
 	rootCmd.AddCommand(initDaemonCmd())
 
 	if err := rootCmd.Execute(); err != nil {

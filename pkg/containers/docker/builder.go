@@ -15,6 +15,7 @@ import (
 	"github.com/gopteran/remora/boilerplates"
 	"github.com/gopteran/remora/pkg/config"
 	"github.com/gopteran/remora/pkg/models"
+	"github.com/gopteran/remora/pkg/resolver"
 	"github.com/moby/moby/api/types/build"
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/client"
@@ -70,11 +71,29 @@ func BuildImageWithDevMode(contextDir string, devMode bool) (string, error) {
 		return "", fmt.Errorf("failed to resolve context directory path: %w", err)
 	}
 
-	// Load manifest from the context directory
-	manifest, err := models.LoadManifest(contextDir)
+	// Load manifest from the context directory with server pack detection
+	manifest, err := resolver.LoadManifestWithServerPackInfo(contextDir)
 	if err != nil {
 		return "", fmt.Errorf("FATAL: failed to load manifest.json - ensure project has valid manifest: %w", err)
 	}
+
+	// Resolve server manifest if needed
+	fmt.Println("🔍 Checking if server pack resolution is needed...")
+	serverPackResolver := resolver.NewServerPackResolver(cfg)
+	serverManifest, err := serverPackResolver.ResolveServerManifest(manifest, contextDir)
+	if err != nil {
+		return "", fmt.Errorf("FATAL: failed to resolve server manifest: %w", err)
+	}
+
+	// Save the resolved server manifest for reference
+	if !serverManifest.IsServerPack || serverManifest != manifest {
+		if err := serverPackResolver.SaveServerManifest(serverManifest, contextDir); err != nil {
+			fmt.Printf("⚠️  Warning: failed to save server manifest: %v\n", err)
+		}
+	}
+
+	// Use the resolved server manifest for building
+	manifest = serverManifest
 
 	// FAIL FAST: Validate manifest contains required data
 	if manifest.Name == "" {

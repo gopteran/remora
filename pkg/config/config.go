@@ -38,6 +38,12 @@ type Config struct {
 	Templates struct {
 		Directory string `mapstructure:"directory"`
 	} `mapstructure:"templates"`
+
+	// CurseForge API configuration
+	CurseForge struct {
+		APIKey    string `mapstructure:"api_key"`
+		Directory string `mapstructure:"directory"`
+	} `mapstructure:"curseforge"`
 }
 
 // DefaultConfig returns the default configuration by loading from boilerplate
@@ -110,6 +116,13 @@ func fallbackDefaultConfig() *Config {
 		}{
 			Directory: "templates",
 		},
+		CurseForge: struct {
+			APIKey    string `mapstructure:"api_key"`
+			Directory string `mapstructure:"directory"`
+		}{
+			APIKey:    "",
+			Directory: "",
+		},
 	}
 }
 
@@ -154,6 +167,7 @@ func Save(config *Config, path string) error {
 	viper.Set("build", config.Build)
 	viper.Set("logging", config.Logging)
 	viper.Set("templates", config.Templates)
+	viper.Set("curseforge", config.CurseForge)
 
 	// Create directory if it doesn't exist
 	dir := filepath.Dir(path)

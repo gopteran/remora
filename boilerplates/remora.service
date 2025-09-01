@@ -9,7 +9,7 @@ Type=notify
 NotifyAccess=all
 TimeoutStartSec=30
 # Optional: Enable watchdog (uncomment and adjust as needed)
-# WatchdogSec=30
+WatchdogSec=30
 
 [Install]
 WantedBy=multi-user.target

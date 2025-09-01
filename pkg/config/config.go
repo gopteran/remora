@@ -1,10 +1,12 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
 
+	"github.com/gopteran/remora/boilerplates"
 	"github.com/spf13/viper"
 )
 
@@ -14,6 +16,7 @@ type Config struct {
 	Server struct {
 		Host string `mapstructure:"host"`
 		Port int    `mapstructure:"port"`
+		SSL  bool   `mapstructure:"ssl"`
 	} `mapstructure:"server"`
 
 	// Build configuration
@@ -23,9 +26,12 @@ type Config struct {
 
 	// Logging configuration
 	Logging struct {
-		Level  string `mapstructure:"level"`
-		Format string `mapstructure:"format"`
-		File   string `mapstructure:"file"`
+		Level      string `mapstructure:"level"`
+		Format     string `mapstructure:"format"`
+		File       string `mapstructure:"file"`
+		MaxSize    string `mapstructure:"max_size"`
+		MaxBackups int    `mapstructure:"max_backups"`
+		MaxAge     int    `mapstructure:"max_age"`
 	} `mapstructure:"logging"`
 
 	// Templates configuration
@@ -34,22 +40,77 @@ type Config struct {
 	} `mapstructure:"templates"`
 }
 
-// DefaultConfig returns the default configuration
+// DefaultConfig returns the default configuration by loading from boilerplate
 func DefaultConfig() *Config {
 	cfg := &Config{}
 
-	// Set default server configuration
-	cfg.Server.Host = "0.0.0.0"
-	cfg.Server.Port = 8080
+	// Try to load default config from boilerplate
+	defaultConfigData, err := boilerplates.GetFile("config.yaml")
+	if err != nil {
+		// Fallback to hardcoded defaults if boilerplate is not available
+		return fallbackDefaultConfig()
+	}
 
-	// Set default logging configuration
-	cfg.Logging.Level = "info"
-	cfg.Logging.Format = "text"
+	// Create a temporary viper instance to parse the default config
+	tmpViper := viper.New()
+	tmpViper.SetConfigType("yaml")
 
-	// Set default templates configuration
-	cfg.Templates.Directory = "templates"
+	if err := tmpViper.ReadConfig(bytes.NewReader(defaultConfigData)); err != nil {
+		// Fallback to hardcoded defaults if parsing fails
+		return fallbackDefaultConfig()
+	}
+
+	if err := tmpViper.Unmarshal(cfg); err != nil {
+		// Fallback to hardcoded defaults if unmarshaling fails
+		return fallbackDefaultConfig()
+	}
+
+	// Set any missing template configuration
+	if cfg.Templates.Directory == "" {
+		cfg.Templates.Directory = "templates"
+	}
 
 	return cfg
+}
+
+// fallbackDefaultConfig provides hardcoded defaults as a fallback
+func fallbackDefaultConfig() *Config {
+	return &Config{
+		Server: struct {
+			Host string `mapstructure:"host"`
+			Port int    `mapstructure:"port"`
+			SSL  bool   `mapstructure:"ssl"`
+		}{
+			Host: "0.0.0.0",
+			Port: 8080,
+			SSL:  false,
+		},
+		Build: struct {
+			Dev bool `mapstructure:"dev"`
+		}{
+			Dev: true,
+		},
+		Logging: struct {
+			Level      string `mapstructure:"level"`
+			Format     string `mapstructure:"format"`
+			File       string `mapstructure:"file"`
+			MaxSize    string `mapstructure:"max_size"`
+			MaxBackups int    `mapstructure:"max_backups"`
+			MaxAge     int    `mapstructure:"max_age"`
+		}{
+			Level:      "info",
+			Format:     "text",
+			File:       "remora.log",
+			MaxSize:    "10MB",
+			MaxBackups: 3,
+			MaxAge:     30,
+		},
+		Templates: struct {
+			Directory string `mapstructure:"directory"`
+		}{
+			Directory: "templates",
+		},
+	}
 }
 
 // Load loads the configuration from file and environment variables
@@ -110,28 +171,22 @@ func Save(config *Config, path string) error {
 	return nil
 }
 
+// InitiateDefaultConfig creates a new config instance with all default values
+// Deprecated: Use DefaultConfig() instead
 func InitiateDefaultConfig() *Config {
-	return &Config{
-		Server: struct {
-			Host string `mapstructure:"host"`
-			Port int    `mapstructure:"port"`
-		}{
-			Host: "0.0.0.0",
-			Port: 8080,
-		},
-		Build: struct {
-			Dev bool `mapstructure:"dev"`
-		}{
-			Dev: false,
-		},
-		Logging: struct {
-			Level  string `mapstructure:"level"`
-			Format string `mapstructure:"format"`
-			File   string `mapstructure:"file"`
-		}{
-			Level:  "info",
-			Format: "text",
-			File:   "remora.log",
-		},
+	return DefaultConfig()
+}
+
+// GetLogConfig returns a LogConfig compatible with the logging package
+func (c *Config) GetLogConfig() LogConfig {
+	return LogConfig{
+		Level: c.Logging.Level,
+		File:  c.Logging.File,
 	}
+}
+
+// LogConfig represents logging configuration for the logging package
+type LogConfig struct {
+	Level string `mapstructure:"level"` // "debug", "info", etc.
+	File  string `mapstructure:"file"`  // optional log file
 }

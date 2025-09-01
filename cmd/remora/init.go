@@ -64,27 +64,27 @@ func initializeFilesystem() error {
 	return nil
 }
 
-// createConfigFile creates the boilerplate config.yml in the correct location.
+// createConfigFile creates the boilerplate config.yaml in the correct location.
 func createConfigFile(force bool) error {
-	configFilePath := filepath.Join(filesystem.ConfigDir, "config.yml")
+	configFilePath := filepath.Join(filesystem.ConfigDir, "config.yaml")
 
 	// Skip if already exists and not forcing
 	if _, err := os.Stat(configFilePath); err == nil && !force {
-		logging.LoggerInstance.Warn("config.yml already exists (use --force to overwrite)")
+		logging.LoggerInstance.Warn("config.yaml already exists (use --force to overwrite)")
 		return nil
 	}
 
-	content, err := boilerplates.GetFile("config.yml")
+	content, err := boilerplates.GetFile("config.yaml")
 	if err != nil {
-		logging.LoggerInstance.Error("Failed to read boilerplate config.yml: " + err.Error())
+		logging.LoggerInstance.Error("Failed to read boilerplate config.yaml: " + err.Error())
 		return err
 	}
 
 	if err := os.WriteFile(configFilePath, content, 0644); err != nil {
-		logging.LoggerInstance.Error("Failed to write config.yml: " + err.Error())
+		logging.LoggerInstance.Error("Failed to write config.yaml: " + err.Error())
 		return err
 	}
 
-	logging.LoggerInstance.Info("Created config.yml successfully")
+	logging.LoggerInstance.Info("Created config.yaml successfully")
 	return nil
 }

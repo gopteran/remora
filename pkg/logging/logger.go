@@ -6,21 +6,18 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-)
 
-type LogConfig struct {
-	Level string `mapstructure:"level"` // "debug", "info", etc.
-	File  string `mapstructure:"file"`  // optional log file
-}
+	"github.com/gopteran/remora/pkg/config"
+)
 
 // Global logger instance
 var LoggerInstance *slog.Logger
 var logLevel *slog.LevelVar
 
 // NewLogger creates a structured logger based on config
-func NewLogger(config LogConfig) (*slog.Logger, *slog.LevelVar, error) {
+func NewLogger(cfg config.LogConfig) (*slog.Logger, *slog.LevelVar, error) {
 	var level slog.Level
-	switch config.Level {
+	switch cfg.Level {
 	case "debug":
 		level = slog.LevelDebug
 	case "info":
@@ -35,7 +32,7 @@ func NewLogger(config LogConfig) (*slog.Logger, *slog.LevelVar, error) {
 
 	var writer io.Writer = os.Stdout
 
-	if config.File != "" {
+	if cfg.File != "" {
 		var logDir string
 		if runtime.GOOS == "windows" {
 			logDir = `C:\ProgramData\remora\logs`
@@ -49,7 +46,7 @@ func NewLogger(config LogConfig) (*slog.Logger, *slog.LevelVar, error) {
 		}
 
 		// Clean the file path to prevent path traversal
-		cleanFile := filepath.Clean(config.File)
+		cleanFile := filepath.Clean(cfg.File)
 		if filepath.IsAbs(cleanFile) || filepath.Dir(cleanFile) != "." {
 			return nil, nil, os.ErrInvalid
 		}
@@ -77,8 +74,8 @@ func NewLogger(config LogConfig) (*slog.Logger, *slog.LevelVar, error) {
 }
 
 // InitGlobalLogger initializes the global logger
-func InitGlobalLogger(config LogConfig) error {
-	logger, levelVar, err := NewLogger(config)
+func InitGlobalLogger(cfg config.LogConfig) error {
+	logger, levelVar, err := NewLogger(cfg)
 	if err != nil {
 		return err
 	}

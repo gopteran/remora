@@ -42,33 +42,30 @@ func (r *ServerPackResolver) ResolveServerManifest(clientManifest *models.Minecr
 		return clientManifest, nil
 	}
 
-	// Try to fetch server pack from CurseForge API
-	if r.curseForgeClient != nil && clientManifest.ServerPackFileID != 0 && clientManifest.ModID != 0 {
-		fmt.Printf("🔍 Fetching server pack (File ID: %d) from CurseForge API...\n", clientManifest.ServerPackFileID)
-
-		serverManifest, err := r.fetchServerPackFromAPI(clientManifest)
-		if err != nil {
-			fmt.Printf("⚠️  Failed to fetch server pack from API: %v\n", err)
-			fmt.Println("🔄 Falling back to client-only mod filtering...")
-		} else {
-			fmt.Println("✅ Successfully fetched server pack from CurseForge API")
-			return serverManifest, nil
-		}
-	} else {
-		if r.curseForgeClient == nil {
-			fmt.Println("⚠️  CurseForge API key not configured")
-		}
-		if clientManifest.ServerPackFileID == 0 {
-			fmt.Println("⚠️  No server pack file ID found in manifest")
-		}
-		if clientManifest.ModID == 0 {
-			fmt.Println("⚠️  No mod ID found in manifest")
-		}
-		fmt.Println("🔄 Using client-only mod filtering...")
+	// FAIL FAST: Require CurseForge API key for server pack resolution
+	if r.curseForgeClient == nil {
+		return nil, fmt.Errorf("FATAL: CurseForge API key is required for server pack resolution. Please configure it in config.yaml or set REMORA_CURSEFORGE_API_KEY environment variable")
 	}
 
-	// Fallback: Filter client-only mods
-	return r.filterClientOnlyMods(clientManifest), nil
+	// FAIL FAST: Require server pack metadata in manifest
+	if clientManifest.ServerPackFileID == 0 {
+		return nil, fmt.Errorf("FATAL: No server pack file ID found in manifest. Run 'remora curseforge [mod-id] [file-id]' to add CurseForge metadata")
+	}
+
+	if clientManifest.ModID == 0 {
+		return nil, fmt.Errorf("FATAL: No mod ID found in manifest. Run 'remora curseforge [mod-id] [file-id]' to add CurseForge metadata")
+	}
+
+	// Fetch server pack from CurseForge API
+	fmt.Printf("🔍 Fetching server pack (File ID: %d) from CurseForge API...\n", clientManifest.ServerPackFileID)
+
+	serverManifest, err := r.fetchServerPackFromAPI(clientManifest)
+	if err != nil {
+		return nil, fmt.Errorf("FATAL: Failed to fetch server pack from CurseForge API: %w", err)
+	}
+
+	fmt.Println("✅ Successfully fetched server pack from CurseForge API")
+	return serverManifest, nil
 }
 
 // fetchServerPackFromAPI fetches the server pack from CurseForge API
@@ -166,75 +163,6 @@ func (r *ServerPackResolver) extractManifestFromZip(zipData []byte) (*models.Min
 	}
 
 	return nil, fmt.Errorf("manifest.json not found in server pack zip")
-}
-
-// filterClientOnlyMods removes client-only mods from the manifest
-func (r *ServerPackResolver) filterClientOnlyMods(clientManifest *models.MinecraftManifest) *models.MinecraftManifest {
-	// Create a copy of the manifest
-	serverManifest := *clientManifest
-	serverManifest.IsServerPack = true
-	serverManifest.Name = clientManifest.Name + " (Server Filtered)"
-
-	// Known client-only mod project IDs (this is a basic list, could be expanded)
-	clientOnlyMods := map[int]bool{
-		// JEI (Just Enough Items) - client-only
-		238222: true,
-		// JourneyMap - client-only
-		32274: true,
-		// OptiFine - client-only (though not typically in modpack manifests)
-		// WAILA/HWYLA - client-only
-		253449: true,
-		// Inventory Tweaks - client-only
-		223094: true,
-		// Mouse Tweaks - client-only
-		60089: true,
-		// AppleSkin - client-only
-		248787: true,
-		// JEI Integration - client-only
-		265917: true,
-		// Controlling - client-only
-		250398: true,
-		// Default Options - client-only
-		321696: true,
-		// FPS Reducer - client-only
-		280294: true,
-		// Light Overlay - client-only
-		325492: true,
-		// Mod Menu - client-only (Fabric)
-		308702: true,
-		// REI (Roughly Enough Items) - client-only
-		310111: true,
-		// Roughly Enough Resources - client-only
-		325625: true,
-		// Xaero's Minimap - client-only
-		263420: true,
-		// Xaero's World Map - client-only
-		317780: true,
-	}
-
-	// Filter out client-only mods
-	var serverFiles []struct {
-		ProjectID int  `json:"projectID"`
-		FileID    int  `json:"fileID"`
-		Required  bool `json:"required"`
-	}
-
-	filteredCount := 0
-	for _, file := range clientManifest.Files {
-		if !clientOnlyMods[file.ProjectID] {
-			serverFiles = append(serverFiles, file)
-		} else {
-			filteredCount++
-		}
-	}
-
-	serverManifest.Files = serverFiles
-
-	if filteredCount > 0 {
-		fmt.Printf("🔧 Filtered out %d client-only mods\n", filteredCount)
-	}
-
-	return &serverManifest
 }
 
 // SaveServerManifest saves the resolved server manifest to disk

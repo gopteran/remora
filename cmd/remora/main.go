@@ -24,16 +24,16 @@ Remora simplifies the process of containerizing Minecraft modpacks by:
 
 Common workflows:
   remora init                           # Initialize configuration
-  remora curseforge enhance 1298402 6888024  # Add CurseForge metadata to manifest
-  remora build                          # Build server image (auto-resolves server pack)
+  remora curseforge 1298402 6888024     # Add CurseForge metadata to manifest
+  remora build                          # Build and push server image
   remora list images                    # List built images
-  remora push my-modpack:latest         # Push to registry
 
 Server Pack Resolution:
-  Remora automatically detects client manifests and resolves them to server packs by:
-  • Using CurseForge API to fetch dedicated server packs when available
-  • Filtering out client-only mods as a fallback
-  • Ensuring containers are suitable for server deployment
+  Remora requires CurseForge API access and metadata to resolve server packs:
+  • CurseForge API key must be configured
+  • Manifest must contain server pack metadata (added via curseforge command)
+  • Fetches official server packs from CurseForge API
+  • Ensures containers are suitable for server deployment
 
 For more information about each command, use:
   remora <command> --help`,

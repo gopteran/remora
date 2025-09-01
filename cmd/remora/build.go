@@ -34,9 +34,9 @@ Server Pack Resolution:
 • Saves resolved server manifest as manifest.server.json for reference
 
 Examples:
-  remora build                    # Build from current directory (auto-resolves server pack)
-  remora build ./my-modpack       # Build from specific directory
-  remora build --dev              # Build using development/test image`,
+  remora build                    # Build from current directory (auto-resolves server pack and pushes)
+  remora build ./my-modpack       # Build from specific directory and push
+  remora build --dev              # Build using development/test image and push`,
 		DisableAutoGenTag: true,
 		Args:              cobra.MaximumNArgs(1), // accepts 0 or 1 arg (context dir)
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -49,7 +49,6 @@ Examples:
 
 			// Get flags
 			devMode, _ := cmd.Flags().GetBool("dev")
-			pushMode := true
 
 			if contextDir != "" {
 				fmt.Printf("🔨 Building container from context: %s\n", contextDir)
@@ -69,21 +68,18 @@ Examples:
 
 			fmt.Println("✅ Build completed successfully")
 
-			// Push if requested
-			if pushMode {
-				fmt.Println("📤 Pushing image...")
-				if err := docker.PushImage(imageTag); err != nil {
-					return fmt.Errorf("failed to push image: %w", err)
-				}
-				fmt.Println("🚀 Image shared!")
+			// Push is mandatory per TOS
+			fmt.Println("📤 Pushing image...")
+			if err := docker.PushImage(imageTag); err != nil {
+				return fmt.Errorf("failed to push image: %w", err)
 			}
+			fmt.Println("🚀 Image shared!")
 			return nil
 		},
 	}
 
 	// Add flags
 	cmd.Flags().BoolP("dev", "d", false, "Enable development mode (uses Containerfile.test)")
-	cmd.Flags().BoolP("push", "p", false, "Push the image after building")
 
 	return cmd
 }

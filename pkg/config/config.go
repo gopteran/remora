@@ -44,6 +44,15 @@ type Config struct {
 		APIKey    string `mapstructure:"api_key"`
 		Directory string `mapstructure:"directory"`
 	} `mapstructure:"curseforge"`
+
+	// Modrinth API configuration
+	Modrinth struct {
+		APIKey    string `mapstructure:"api_key"` // Optional for most operations
+		Directory string `mapstructure:"directory"`
+	} `mapstructure:"modrinth"`
+
+	// Platform configurations for future extensibility
+	Platforms map[string]interface{} `mapstructure:"platforms"`
 }
 
 // DefaultConfig returns the default configuration by loading from boilerplate
@@ -123,6 +132,14 @@ func fallbackDefaultConfig() *Config {
 			APIKey:    "",
 			Directory: "",
 		},
+		Modrinth: struct {
+			APIKey    string `mapstructure:"api_key"`
+			Directory string `mapstructure:"directory"`
+		}{
+			APIKey:    "",
+			Directory: "",
+		},
+		Platforms: make(map[string]interface{}),
 	}
 }
 
@@ -168,6 +185,8 @@ func Save(config *Config, path string) error {
 	viper.Set("logging", config.Logging)
 	viper.Set("templates", config.Templates)
 	viper.Set("curseforge", config.CurseForge)
+	viper.Set("modrinth", config.Modrinth)
+	viper.Set("platforms", config.Platforms)
 
 	// Create directory if it doesn't exist
 	dir := filepath.Dir(path)

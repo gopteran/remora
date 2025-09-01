@@ -1,138 +1,283 @@
 {
-  "data": [
-    {
-      "id": 6888024,
-      "gameId": 432,
-      "modId": 1298402,
-      "isAvailable": true,
-      "displayName": "ATM10 To the Sky-1.0.2",
-      "fileName": "All the Mods 10 To the Sky-1.0.2.zip",
-      "releaseType": 1,
-      "fileStatus": 4,
-      "hashes": [
-        {
-          "value": "86f7b5378668a131a037450637d014b4a8bcb4bb",
-          "algo": 1
+  "manifestType": "",
+  "manifestVersion": 0,
+  "name": "",
+  "version": "",
+  "minecraft": {
+    "version": "",
+    "modLoaders": null
+  },
+  "files": null,
+  "platformMetadata": {
+    "modrinth": {
+      "project": {
+        "id": "AANobbMI",
+        "slug": "sodium",
+        "title": "Sodium",
+        "description": "The fastest and most compatible rendering optimization mod for Minecraft. Now available for both NeoForge and Fabric!",
+        "categories": [
+          "optimization"
+        ],
+        "client_side": "required",
+        "server_side": "unsupported",
+        "project_type": "mod",
+        "downloads": 71692429,
+        "followers": 26928,
+        "date_created": "",
+        "date_modified": "",
+        "status": "approved",
+        "license": {
+          "id": "LicenseRef-Polyform-Shield-1.0.0",
+          "name": "",
+          "url": "https://github.com/CaffeineMC/sodium/blob/dev/LICENSE.md"
         },
-        {
-          "value": "d606b78e57ac8b9780b5eb61c3ebf671",
-          "algo": 2
-        }
-      ],
-      "fileDate": "2025-08-15T01:33:15.057Z",
-      "fileLength": 39217195,
-      "downloadCount": 13608,
-      "fileSizeOnDisk": 50124923,
-      "downloadUrl": "https://edge.forgecdn.net/files/6888/24/All%20the%20Mods%2010%20To%20the%20Sky-1.0.2.zip",
-      "gameVersions": [
-        "NeoForge",
-        "1.21.1"
-      ],
-      "sortableGameVersions": [
-        {
-          "gameVersionName": "NeoForge",
-          "gameVersionPadded": "0",
-          "gameVersion": "",
-          "gameVersionReleaseDate": "2023-07-25T00:00:00Z",
-          "gameVersionTypeId": 68441
-        },
-        {
-          "gameVersionName": "1.21.1",
-          "gameVersionPadded": "0000000001.0000000021.0000000001",
-          "gameVersion": "1.21.1",
-          "gameVersionReleaseDate": "2024-08-08T15:17:53.787Z",
-          "gameVersionTypeId": 77784
-        }
-      ],
-      "dependencies": [],
-      "alternateFileId": 6888026,
-      "isServerPack": false,
-      "serverPackFileId": 6889449,
-      "fileFingerprint": 1128891222,
-      "modules": [
-        {
-          "name": "manifest.json",
-          "fingerprint": 3567658310
-        },
-        {
-          "name": "modlist.html",
-          "fingerprint": 461912432
-        },
-        {
-          "name": "overrides",
-          "fingerprint": 1636891684
-        }
-      ]
-    },
-    {
-      "id": 6884528,
-      "gameId": 432,
-      "modId": 1298402,
-      "isAvailable": true,
-      "displayName": "ATM10 To the Sky-1.0",
-      "fileName": "Atm10 Sky-1.0.zip",
-      "releaseType": 1,
-      "fileStatus": 4,
-      "hashes": [
-        {
-          "value": "660c294c597cc8ee903726bc05f8cb60080ccacb",
-          "algo": 1
-        },
-        {
-          "value": "f74c068867e2bb2a1fc376845e9b05d0",
-          "algo": 2
-        }
-      ],
-      "fileDate": "2025-08-14T04:14:40.62Z",
-      "fileLength": 36696385,
-      "downloadCount": 12,
-      "fileSizeOnDisk": 40949505,
-      "downloadUrl": "https://edge.forgecdn.net/files/6884/528/Atm10%20Sky-1.0.zip",
-      "gameVersions": [
-        "NeoForge",
-        "1.21.1"
-      ],
-      "sortableGameVersions": [
-        {
-          "gameVersionName": "NeoForge",
-          "gameVersionPadded": "0",
-          "gameVersion": "",
-          "gameVersionReleaseDate": "2023-07-25T00:00:00Z",
-          "gameVersionTypeId": 68441
-        },
-        {
-          "gameVersionName": "1.21.1",
-          "gameVersionPadded": "0000000001.0000000021.0000000001",
-          "gameVersion": "1.21.1",
-          "gameVersionReleaseDate": "2024-08-08T15:17:53.787Z",
-          "gameVersionTypeId": 77784
-        }
-      ],
-      "dependencies": [],
-      "alternateFileId": 6884549,
-      "isServerPack": false,
-      "serverPackFileId": 6884549,
-      "fileFingerprint": 1693485005,
-      "modules": [
-        {
-          "name": "manifest.json",
-          "fingerprint": 2462746796
-        },
-        {
-          "name": "modlist.html",
-          "fingerprint": 439761908
-        },
-        {
-          "name": "overrides",
-          "fingerprint": 2565120826
-        }
-      ]
+        "versions": [
+          "yaoBL9D9",
+          "YAGZ1cCS",
+          "1b0GhKHj",
+          "80jYkEVr",
+          "xuWxRZPd",
+          "3JJvf9Kn",
+          "6YGRDUVT",
+          "Fz37KqRh",
+          "5JyduDNN",
+          "74Y5Z8fo",
+          "Yp8wLY1P",
+          "F79MzDJD",
+          "rAfhHfow",
+          "mnEhtGuH",
+          "Nr39FOaS",
+          "ObtU68vj",
+          "oYfJQ6lR",
+          "idtcaIVT",
+          "b4hTi3mo",
+          "vgceLbdH",
+          "hiO9bwqc",
+          "OkwCNtFH",
+          "6SSPmLc9",
+          "4OZL6q9h",
+          "bbP1qBMr",
+          "lhZYeXLf",
+          "zPwAvKCF",
+          "InGKdfel",
+          "pmgeU5yX",
+          "rUXIwGKA",
+          "xNJ0Mpbx",
+          "umKbm1Rp",
+          "Wzzjm5lQ",
+          "mhZtY2lR",
+          "4GyXKCLd",
+          "hLV8Q8uu",
+          "IZskON6d",
+          "qhg37WBD",
+          "dNHeFokL",
+          "QHGZ9XSU",
+          "dEpHs0Hg",
+          "ygf8cVZg",
+          "OwLQelEI",
+          "RncWhTxD",
+          "rcNehRIZ",
+          "oZOSEhyy",
+          "vO5IVg3V",
+          "CcIWi5Av",
+          "YWD36TtF",
+          "yExcQU0x",
+          "r0Cvb6jf",
+          "zJZY6GYO",
+          "bSL0wBSW",
+          "HCEjRjK4",
+          "frbpSbY2",
+          "hBlmTLJR",
+          "SzAjFUSx",
+          "7zeY2C2J",
+          "b70slbHV",
+          "Ci7BTU2N",
+          "gXZfuKxx",
+          "V26EsYch",
+          "r9o9ggVu",
+          "uc2dogCv",
+          "6b5IXmYv",
+          "2eDS46kO",
+          "xy8qdzcb",
+          "KAzyah9L",
+          "joBzVWtR",
+          "fOY6Lk1h",
+          "Hd6ChVqe",
+          "rS9B5M5H",
+          "qufJMFlM",
+          "PoLJlR6Z",
+          "iPRNybGo",
+          "cQxHrxZR",
+          "lzNrocQS",
+          "yh7wTLt0",
+          "8gvU5X0Y",
+          "ldExj4cr",
+          "8yyQEk3d",
+          "WhPNIBJU",
+          "EoNKHoLH",
+          "zBRij2cH",
+          "dsw736d2",
+          "uk3Xx4Zv",
+          "aHtQZyzN",
+          "oTFUUvpt",
+          "tu8qILqH",
+          "FI3Xu3s3",
+          "AxSdcDcP",
+          "XurfNSst",
+          "fRVuPyyt",
+          "8HOyt4KQ",
+          "IIO7jQ3j",
+          "UIdko9JY",
+          "LL4puCl1",
+          "X0u6q01a",
+          "26nVNc41",
+          "I9RMZOOH",
+          "Hp1g50Pm",
+          "FpkDJuDz",
+          "QuV9hMgB",
+          "GUEd3mz0",
+          "ryOMVRuG",
+          "FRXt5xaI",
+          "mTW3oi85",
+          "OihdIimA",
+          "JV9BubzL",
+          "jv9JbDp8",
+          "fVbw1C7i",
+          "FbKAFCUM",
+          "u1OEbNKx",
+          "Pb3OXVqC",
+          "rLBgU2jc",
+          "M0CXIL7c",
+          "c3YkZvne",
+          "XgEfENfn",
+          "DA250htH",
+          "dfyNHRhw",
+          "ND4ROcMQ",
+          "ihzX2Dvy"
+        ],
+        "game_versions": [
+          "1.16.3",
+          "1.16.4",
+          "1.16.5",
+          "1.17",
+          "1.17.1",
+          "1.18",
+          "1.18.1",
+          "1.18.2",
+          "1.19",
+          "1.19.1",
+          "1.19.2",
+          "1.19.3",
+          "1.19.4",
+          "1.20",
+          "1.20.1",
+          "1.20.2",
+          "1.20.3",
+          "1.20.4",
+          "1.20.5",
+          "1.20.6",
+          "1.21",
+          "1.21.1",
+          "1.21.2",
+          "1.21.3",
+          "1.21.4",
+          "1.21.5",
+          "1.21.6",
+          "1.21.7",
+          "1.21.8"
+        ],
+        "loaders": [
+          "fabric",
+          "neoforge",
+          "quilt"
+        ],
+        "gallery": [
+          {
+            "url": "https://cdn.modrinth.com/data/AANobbMI/images/d84313e6f57dc9e7896961dbd2dfc2689d482758_350.webp",
+            "featured": false,
+            "title": "Underwater Lighting Improvements",
+            "description": "Sodium fixes many graphical issues with smooth lighting while underwater.",
+            "created": "2023-06-25T21:35:39.891789Z",
+            "ordering": 0
+          },
+          {
+            "url": "https://cdn.modrinth.com/data/AANobbMI/images/6b0e58705156ba67a6d97a74b9f9ac05da69f502_350.webp",
+            "featured": false,
+            "title": "Biome Blending Improvements",
+            "description": "Sodium improves biome blending to use gradients across each block, making the effect look much smoother.",
+            "created": "2023-06-25T21:32:36.805733Z",
+            "ordering": 1
+          },
+          {
+            "url": "https://cdn.modrinth.com/data/AANobbMI/images/b681a9e87daa53a0e85336a894db70427007149b_350.webp",
+            "featured": false,
+            "title": "Fluid Rendering Improvements",
+            "description": "Sodium implements smooth lighting for all fluids, fixing a long-standing issue in Minecraft.",
+            "created": "2023-06-25T21:34:46.764479Z",
+            "ordering": 10
+          },
+          {
+            "url": "https://cdn.modrinth.com/data/AANobbMI/images/56c4599efcb529a19aed0e118caad4178d7fd540.webp",
+            "featured": false,
+            "title": "Block Shading Improvements",
+            "description": "Sodium greatly improves the shading of blocks, fixing a number of bugs while making block shadows look more smooth and consistent.",
+            "created": "2023-06-25T21:36:48.985787Z",
+            "ordering": 30
+          },
+          {
+            "url": "https://cdn.modrinth.com/data/AANobbMI/images/5ca2e8f6c72f3d543dd3dc95b706964c5678d80e_350.webp",
+            "featured": false,
+            "title": "Sodium 0.5.2",
+            "description": "Sodium greatly optimizes the game's renderer to be faster and more efficient, which can often result in FPS improvements of 300% or more.",
+            "created": "2023-08-19T17:00:08.788447Z",
+            "ordering": 999
+          },
+          {
+            "url": "https://cdn.modrinth.com/data/AANobbMI/images/c39debea7fc623306e9c45148084585399fc59ee.webp",
+            "featured": false,
+            "title": "Sodium 0.4.1",
+            "description": "Sodium greatly optimizes the game's renderer to be faster and more efficient, which can often result in FPS improvements of 300% or more.",
+            "created": "2023-06-25T21:30:34.663388Z",
+            "ordering": 1000
+          }
+        ],
+        "featured_gallery": ""
+      },
+      "version": {
+        "id": "ihzX2Dvy",
+        "project_id": "AANobbMI",
+        "author_id": "DzLrfrbK",
+        "featured": false,
+        "name": "Sodium 0.6.13 for NeoForge 1.21.7",
+        "version_number": "mc1.21.6-0.6.13-neoforge",
+        "changelog": "**Note:** Due to various performance regressions introduced in Minecraft 1.21.5 (which our team is still investigating), we recommend that players use an older, more stable version of Minecraft if performance is important.\n\nThis release is also compatible with Minecraft 1.21.7 and 1.21.8.\n\n---\n\n### Highlights\n- Added support for Minecraft 1.21.6.\n",
+        "date_published": "2025-06-17T16:00:07.567865Z",
+        "downloads": 329185,
+        "version_type": "release",
+        "status": "listed",
+        "files": [
+          {
+            "hashes": {
+              "sha512": "c999124b3a60d76a31c45929dd6895f3406e42d61f0155c055b0530d5c02bf6d81a404797ed557a4e05cfee4b46555ec7701fd6d98d281a02595dd2348bb8917",
+              "sha1": "2e7e7a5abd862c527a5ab26a796498ac9bc8c4ec"
+            },
+            "url": "https://cdn.modrinth.com/data/AANobbMI/versions/ihzX2Dvy/sodium-neoforge-0.6.13%2Bmc1.21.6.jar",
+            "filename": "sodium-neoforge-0.6.13+mc1.21.6.jar",
+            "primary": true,
+            "size": 1177701,
+            "file_type": ""
+          }
+        ],
+        "dependencies": [],
+        "game_versions": [
+          "1.21.6",
+          "1.21.7",
+          "1.21.8"
+        ],
+        "loaders": [
+          "neoforge"
+        ]
+      }
     }
-  ],
-  "pagination": {
-    "index": 0,
-    "pageSize": 50,
-    "resultCount": 2,
-    "totalCount": 2
   }
 }

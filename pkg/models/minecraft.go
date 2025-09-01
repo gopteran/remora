@@ -34,10 +34,13 @@ type MinecraftManifest struct {
 
 	Overrides string `json:"overrides,omitempty"`
 
-	// Server pack information (from CurseForge API)
+	// Server pack information (from various platforms)
 	IsServerPack     bool `json:"isServerPack,omitempty"`
 	ServerPackFileID int  `json:"serverPackFileId,omitempty"`
-	ModID            int  `json:"modId,omitempty"` // CurseForge mod ID
+	ModID            int  `json:"modId,omitempty"` // Platform-specific mod ID
+
+	// Platform-specific metadata storage
+	PlatformMetadata map[string]interface{} `json:"platformMetadata,omitempty"`
 }
 
 // ContainerMetadata represents the metadata needed for container building
@@ -144,4 +147,17 @@ func sanitizeModId(name string) string {
 	}
 
 	return result
+}
+
+// PlatformMetadata represents generic metadata from mod platforms
+type PlatformMetadata struct {
+	Provider         string      `json:"provider"`                   // Platform name (curseforge, modrinth, etc.)
+	ModID            string      `json:"modId"`                      // Platform-specific mod ID
+	FileID           string      `json:"fileId,omitempty"`           // Platform-specific file ID
+	Name             string      `json:"name,omitempty"`             // Mod/pack name
+	Version          string      `json:"version,omitempty"`          // Version string
+	IsServerPack     bool        `json:"isServerPack"`               // Whether this is a server pack
+	ServerPackFileID string      `json:"serverPackFileId,omitempty"` // Server pack file ID
+	DownloadURL      string      `json:"downloadUrl,omitempty"`      // Direct download URL
+	RawData          interface{} `json:"rawData,omitempty"`          // Platform-specific raw data
 }

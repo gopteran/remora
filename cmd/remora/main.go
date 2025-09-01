@@ -16,7 +16,7 @@ func Main() {
 Remora simplifies the process of containerizing Minecraft modpacks by:
 • Reading modpack manifests (manifest.json)
 • Automatically resolving server packs from client manifests
-• Fetching server pack data from CurseForge API
+• Fetching server pack data from multiple platforms (CurseForge, Modrinth, etc.)
 • Generating appropriate Containerfiles for server deployment
 • Building OCI-compliant container images
 • Managing container lifecycle (list, push, etc.)
@@ -24,15 +24,18 @@ Remora simplifies the process of containerizing Minecraft modpacks by:
 
 Common workflows:
   remora init                           # Initialize configuration
-  remora curseforge 1298402 6888024     # Add CurseForge metadata to manifest
+  remora fetch --provider curseforge 1298402 6888024     # Fetch CurseForge data
+  remora fetch --provider modrinth abc123                # Fetch Modrinth data
+  remora fetch                          # Interactive provider selection
   remora build                          # Build and push server image
   remora list images                    # List built images
 
 Server Pack Resolution:
-  Remora requires CurseForge API access and metadata to resolve server packs:
-  • CurseForge API key must be configured
-  • Manifest must contain server pack metadata (added via curseforge command)
-  • Fetches official server packs from CurseForge API
+  Remora can fetch metadata from various mod platforms to resolve server packs:
+  • CurseForge: Requires API key configuration
+  • Modrinth: Requires API key configuration (uses staging API for development)
+  • Manifest must contain server pack metadata (added via fetch command)
+  • Fetches official server packs from supported platforms
   • Ensures containers are suitable for server deployment
 
 For more information about each command, use:
@@ -43,7 +46,7 @@ For more information about each command, use:
 	rootCmd.AddCommand(BuildCommand())
 	rootCmd.AddCommand(createInitCommand())
 	rootCmd.AddCommand(createListCommand())
-	rootCmd.AddCommand(createCurseForgeCommand())
+	rootCmd.AddCommand(createFetchCommand())
 	rootCmd.AddCommand(initDaemonCmd())
 
 	if err := rootCmd.Execute(); err != nil {

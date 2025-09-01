@@ -1,15 +1,28 @@
 [Unit]
 Description=Gopteran Remora Agent
 After=network.target
+Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/remora daemon
-Restart=on-failure
 Type=notify
 NotifyAccess=all
+ExecStart=/usr/local/bin/remora daemon
+Restart=on-failure
+RestartSec=5
 TimeoutStartSec=30
+TimeoutStopSec=10
+
+# Security settings
+User=remora
+Group=remora
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/remora /var/lib/remora
+PrivateTmp=true
+
 # Optional: Enable watchdog (uncomment and adjust as needed)
-WatchdogSec=30
+# WatchdogSec=30
 
 [Install]
 WantedBy=multi-user.target

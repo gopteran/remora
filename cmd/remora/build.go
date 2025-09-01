@@ -23,20 +23,17 @@ provides metadata about the modpack including name, version, and mod information
 
 The build process:
 1. Validates the manifest.json file
-2. Resolves server pack (fetches from CurseForge API or filters client-only mods)
-3. Generates a Containerfile from templates
-4. Builds the container image using Docker
-5. Tests the built image
+2. Generates a Containerfile from templates using existing manifest data
+3. Builds the container image using Docker
+4. Pushes the image to the registry
 
-Server Pack Resolution:
-• If manifest contains CurseForge metadata and API key is configured, fetches dedicated server pack
-• Otherwise filters out known client-only mods from the manifest
-• Saves resolved server manifest as manifest.server.json for reference
+Note: Server pack resolution should be done during 'fetch' or 'init' phase, not during build.
+The build command uses the manifest as-is without making any API calls.
 
 Examples:
-  remora build                    # Build from current directory (auto-resolves server pack and pushes)
-  remora build ./my-modpack       # Build from specific directory and push
-  remora build --dev              # Build using development/test image and push`,
+  remora build                    # Build from current directory
+  remora build ./my-modpack       # Build from specific directory
+  remora build --dev              # Build using development/test Containerfile`,
 		DisableAutoGenTag: true,
 		Args:              cobra.MaximumNArgs(1), // accepts 0 or 1 arg (context dir)
 		RunE: func(cmd *cobra.Command, args []string) error {

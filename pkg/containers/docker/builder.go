@@ -15,7 +15,6 @@ import (
 	"github.com/gopteran/remora/boilerplates"
 	"github.com/gopteran/remora/pkg/config"
 	"github.com/gopteran/remora/pkg/models"
-	"github.com/gopteran/remora/pkg/resolver"
 	"github.com/moby/moby/api/types/build"
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/client"
@@ -71,29 +70,13 @@ func BuildImageWithDevMode(contextDir string, devMode bool) (string, error) {
 		return "", fmt.Errorf("failed to resolve context directory path: %w", err)
 	}
 
-	// Load manifest from the context directory with server pack detection
-	manifest, err := resolver.LoadManifestWithServerPackInfo(contextDir)
+	// Load manifest from the context directory
+	manifest, err := models.LoadManifest(contextDir)
 	if err != nil {
 		return "", fmt.Errorf("FATAL: failed to load manifest.json - ensure project has valid manifest: %w", err)
 	}
 
-	// Resolve server manifest if needed
-	fmt.Println("🔍 Checking if server pack resolution is needed...")
-	serverPackResolver := resolver.NewServerPackResolver(cfg)
-	serverManifest, err := serverPackResolver.ResolveServerManifest(manifest, contextDir)
-	if err != nil {
-		return "", fmt.Errorf("FATAL: failed to resolve server manifest: %w", err)
-	}
-
-	// Save the resolved server manifest for reference
-	if !serverManifest.IsServerPack || serverManifest != manifest {
-		if err := serverPackResolver.SaveServerManifest(serverManifest, contextDir); err != nil {
-			fmt.Printf("⚠️  Warning: failed to save server manifest: %v\n", err)
-		}
-	}
-
-	// Use the resolved server manifest for building
-	manifest = serverManifest
+	// Use the manifest directly for building
 
 	// FAIL FAST: Validate manifest contains required data
 	if manifest.Name == "" {
@@ -406,6 +389,29 @@ func GenerateImageName(manifest *models.MinecraftManifest) string {
 
 	// Add version tag
 	version := manifest.Version
+	if version == "" {
+		version = "latest"
+	}
+	
+	// Sanitize version for Docker image tag
+	version = strings.ToLower(version)
+	version = strings.ReplaceAll(version, " ", "-")
+	version = strings.ReplaceAll(version, "_", "-")
+	
+	// Remove .zip extension if present
+	if strings.HasSuffix(version, ".zip") {
+		version = strings.TrimSuffix(version, ".zip")
+	}
+	
+	// Remove any characters that aren't valid in image tags
+	var versionResult strings.Builder
+	for _, r := range version {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '.' {
+			versionResult.WriteRune(r)
+		}
+	}
+	version = versionResult.String()
+	
 	if version == "" {
 		version = "latest"
 	}

@@ -84,6 +84,47 @@ func LoadManifest(contextDir string) (*MinecraftManifest, error) {
 		return nil, fmt.Errorf("failed to parse manifest.json: %w", err)
 	}
 
+	// Check if this is a CurseForge API response format
+	if manifest.Name == "" {
+		// Try to parse as CurseForge API response format
+		var cfResponse struct {
+			Data []struct {
+				DisplayName string `json:"displayName"`
+				FileName    string `json:"fileName"`
+				ModId       int    `json:"modId"`
+			} `json:"data"`
+		}
+
+		if err := json.Unmarshal(data, &cfResponse); err == nil && len(cfResponse.Data) > 0 {
+			// Extract data from first entry
+			cfFile := cfResponse.Data[0]
+			manifest.Name = cfFile.DisplayName
+			manifest.Version = cfFile.FileName
+			manifest.ModID = cfFile.ModId
+			manifest.IsServerPack = true // Assume it's a server pack for build purposes
+		}
+	}
+
+	// Check if this is a standard manifest with CurseForge platform metadata
+	if manifest.Name == "" && manifest.PlatformMetadata != nil {
+		if curseforgeData, exists := manifest.PlatformMetadata["curseforge"]; exists {
+			if cfMap, ok := curseforgeData.(map[string]interface{}); ok {
+				// Extract name from CurseForge data
+				if displayName, exists := cfMap["displayName"]; exists {
+					if name, ok := displayName.(string); ok {
+						manifest.Name = name
+					}
+				}
+				// Extract version from fileName if available
+				if fileName, exists := cfMap["fileName"]; exists {
+					if version, ok := fileName.(string); ok {
+						manifest.Version = version
+					}
+				}
+			}
+		}
+	}
+
 	return &manifest, nil
 }
 

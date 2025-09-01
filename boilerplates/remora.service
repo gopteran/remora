@@ -13,7 +13,6 @@ TimeoutStartSec=30
 TimeoutStopSec=10
 
 # Security settings
-User=remora
 Group=remora
 NoNewPrivileges=true
 ProtectSystem=strict

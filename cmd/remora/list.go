@@ -60,7 +60,7 @@ func listImages(cmd *cobra.Command) error {
 
 	quiet, _ := cmd.Flags().GetBool("quiet")
 
-	images, err := docker.ListImages(client, quiet)
+	images, err := client.ListImages(quiet)
 	if err != nil {
 		return fmt.Errorf("failed to list images: %w", err)
 	}
@@ -94,7 +94,7 @@ func listContainers(cmd *cobra.Command) error {
 	all, _ := cmd.Flags().GetBool("all")
 	quiet, _ := cmd.Flags().GetBool("quiet")
 
-	containers, err := docker.ListContainers(client, all, quiet)
+	containers, err := client.ListContainers(all, quiet)
 	if err != nil {
 		return fmt.Errorf("failed to list containers: %w", err)
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/gopteran/remora/pkg/config"
 	"github.com/gopteran/remora/pkg/models"
+	"github.com/manifoldco/promptui"
 	"github.com/spf13/cobra"
 )
 
@@ -123,23 +124,22 @@ Examples:
 func selectProvider() (string, error) {
 	providers := getAvailableProviders()
 
-	fmt.Println("📋 Available metadata providers:")
+	items := make([]string, len(providers))
 	for i, p := range providers {
-		fmt.Printf("  %d. %s - %s\n", i+1, p.name, p.description)
+		items[i] = fmt.Sprintf("%s - %s", p.name, p.description)
 	}
 
-	fmt.Print("\nSelect a provider (1-" + strconv.Itoa(len(providers)) + "): ")
-
-	var choice int
-	if _, err := fmt.Scanf("%d", &choice); err != nil {
-		return "", fmt.Errorf("invalid input: %w", err)
+	prompt := promptui.Select{
+		Label: "Select a metadata provider",
+		Items: items,
 	}
 
-	if choice < 1 || choice > len(providers) {
-		return "", fmt.Errorf("invalid choice: %d", choice)
+	idx, _, err := prompt.Run()
+	if err != nil {
+		return "", fmt.Errorf("prompt failed: %w", err)
 	}
 
-	return providers[choice-1].name, nil
+	return providers[idx].name, nil
 }
 
 // providerInfo holds basic provider information

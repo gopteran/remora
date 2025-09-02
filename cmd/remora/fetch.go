@@ -56,17 +56,37 @@ Examples:
 				return fmt.Errorf("failed to load configuration: %w", err)
 			}
 
-			// If no provider specified, show interactive menu
+			// Inline provider selection
 			if provider == "" {
-				selectedProvider, err := selectProvider()
-				if err != nil {
-					return fmt.Errorf("failed to select provider: %w", err)
+				providers := []struct{ name, description string }{
+					{"curseforge", "CurseForge modpack platform"},
+					{"modrinth", "Modrinth modpack platform"},
 				}
-				provider = selectedProvider
+				items := make([]string, len(providers))
+				for i, p := range providers {
+					items[i] = fmt.Sprintf("%s - %s", p.name, p.description)
+				}
+				prompt := promptui.Select{
+					Label: "Select a metadata provider",
+					Items: items,
+				}
+				idx, _, err := prompt.Run()
+				if err != nil {
+					return fmt.Errorf("prompt failed: %w", err)
+				}
+				provider = providers[idx].name
 			}
 
-			// Get the appropriate provider
-			metadataProvider, err := getProvider(provider, cfg)
+			// Inline getProvider logic
+			var metadataProvider MetadataProvider
+			switch strings.ToLower(provider) {
+			case "curseforge":
+				metadataProvider, err = NewCurseForgeProvider(cfg)
+			case "modrinth":
+				metadataProvider, err = NewModrinthProvider(cfg)
+			default:
+				return fmt.Errorf("unsupported provider: %s", provider)
+			}
 			if err != nil {
 				return fmt.Errorf("failed to initialize provider: %w", err)
 			}
@@ -76,7 +96,7 @@ Examples:
 				return fmt.Errorf("invalid arguments for %s: %w", metadataProvider.Name(), err)
 			}
 
-			fmt.Printf("📡 Fetching metadata from %s...\n", metadataProvider.Name())
+			fmt.Printf("� Fetching metadata from %s...\n", metadataProvider.Name())
 
 			// Fetch metadata from the provider
 			metadata, err := metadataProvider.FetchMetadata(args)
@@ -90,13 +110,39 @@ Examples:
 				return fmt.Errorf("failed to load existing manifest: %w", err)
 			}
 
-			// Apply metadata to manifest
-			if err := applyMetadataToManifest(manifest, metadata); err != nil {
-				return fmt.Errorf("failed to apply metadata to manifest: %w", err)
+			// Inline applyMetadataToManifest logic
+			if metadata.ModID != "" {
+				if modID, err := strconv.Atoi(metadata.ModID); err == nil {
+					manifest.ModID = modID
+				}
 			}
+			manifest.IsServerPack = metadata.IsServerPack
+			if metadata.ServerPackFileID != "" {
+				if serverPackFileID, err := strconv.Atoi(metadata.ServerPackFileID); err == nil {
+					manifest.ServerPackFileID = serverPackFileID
+				}
+			}
+			if manifest.PlatformMetadata == nil {
+				manifest.PlatformMetadata = make(map[string]interface{})
+			}
+			manifest.PlatformMetadata[metadata.Provider] = metadata.RawData
 
 			fmt.Printf("✨ Enhanced manifest with %s metadata:\n", metadataProvider.Name())
-			printMetadataSummary(metadata)
+			// Inline printMetadataSummary logic
+			fmt.Printf("   - Provider: %s\n", metadata.Provider)
+			if metadata.ModID != "" {
+				fmt.Printf("   - Mod ID: %s\n", metadata.ModID)
+			}
+			fmt.Printf("   - Is Server Pack: %v\n", metadata.IsServerPack)
+			if metadata.ServerPackFileID != "" {
+				fmt.Printf("   - Server Pack File ID: %s\n", metadata.ServerPackFileID)
+			}
+			if metadata.Name != "" {
+				fmt.Printf("   - Name: %s\n", metadata.Name)
+			}
+			if metadata.Version != "" {
+				fmt.Printf("   - Version: %s\n", metadata.Version)
+			}
 
 			// Save enhanced manifest
 			manifestPath := filepath.Join(contextDir, "manifest.json")
@@ -118,96 +164,4 @@ Examples:
 	cmd.Flags().String("context", "", "Context directory (default: current directory)")
 
 	return cmd
-}
-
-// selectProvider shows an interactive menu to select a provider
-func selectProvider() (string, error) {
-	providers := getAvailableProviders()
-
-	items := make([]string, len(providers))
-	for i, p := range providers {
-		items[i] = fmt.Sprintf("%s - %s", p.name, p.description)
-	}
-
-	prompt := promptui.Select{
-		Label: "Select a metadata provider",
-		Items: items,
-	}
-
-	idx, _, err := prompt.Run()
-	if err != nil {
-		return "", fmt.Errorf("prompt failed: %w", err)
-	}
-
-	return providers[idx].name, nil
-}
-
-// providerInfo holds basic provider information
-type providerInfo struct {
-	name        string
-	description string
-}
-
-// getAvailableProviders returns a list of available providers
-func getAvailableProviders() []providerInfo {
-	return []providerInfo{
-		{"curseforge", "CurseForge modpack platform"},
-		{"modrinth", "Modrinth modpack platform"},
-	}
-}
-
-// getProvider returns the appropriate provider implementation
-func getProvider(providerName string, cfg *config.Config) (MetadataProvider, error) {
-	switch strings.ToLower(providerName) {
-	case "curseforge":
-		return NewCurseForgeProvider(cfg)
-	case "modrinth":
-		return NewModrinthProvider(cfg)
-	default:
-		return nil, fmt.Errorf("unsupported provider: %s", providerName)
-	}
-}
-
-// applyMetadataToManifest applies platform metadata to the manifest
-func applyMetadataToManifest(manifest *models.MinecraftManifest, metadata *models.PlatformMetadata) error {
-	// Apply common metadata
-	if metadata.ModID != "" {
-		if modID, err := strconv.Atoi(metadata.ModID); err == nil {
-			manifest.ModID = modID
-		}
-	}
-
-	manifest.IsServerPack = metadata.IsServerPack
-
-	if metadata.ServerPackFileID != "" {
-		if serverPackFileID, err := strconv.Atoi(metadata.ServerPackFileID); err == nil {
-			manifest.ServerPackFileID = serverPackFileID
-		}
-	}
-
-	// Store platform-specific metadata
-	if manifest.PlatformMetadata == nil {
-		manifest.PlatformMetadata = make(map[string]interface{})
-	}
-	manifest.PlatformMetadata[metadata.Provider] = metadata.RawData
-
-	return nil
-}
-
-// printMetadataSummary prints a summary of the fetched metadata
-func printMetadataSummary(metadata *models.PlatformMetadata) {
-	fmt.Printf("   - Provider: %s\n", metadata.Provider)
-	if metadata.ModID != "" {
-		fmt.Printf("   - Mod ID: %s\n", metadata.ModID)
-	}
-	fmt.Printf("   - Is Server Pack: %v\n", metadata.IsServerPack)
-	if metadata.ServerPackFileID != "" {
-		fmt.Printf("   - Server Pack File ID: %s\n", metadata.ServerPackFileID)
-	}
-	if metadata.Name != "" {
-		fmt.Printf("   - Name: %s\n", metadata.Name)
-	}
-	if metadata.Version != "" {
-		fmt.Printf("   - Version: %s\n", metadata.Version)
-	}
 }

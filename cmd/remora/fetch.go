@@ -40,6 +40,7 @@ Examples:
   remora fetch --provider modrinth abc123               # Fetch Modrinth data
   remora fetch                                          # Interactive provider selection`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// Usage is shown by default; suppress for non-argument errors below
 			contextDir, _ := cmd.Flags().GetString("context")
 
 			if contextDir == "" {
@@ -91,16 +92,54 @@ Examples:
 				return fmt.Errorf("failed to initialize provider: %w", err)
 			}
 
+			// Prompt for missing arguments interactively
+			requiredArgs := []string{}
+			switch strings.ToLower(provider) {
+			case "curseforge":
+				requiredArgs = []string{"Project ID", "File ID"}
+			case "modrinth":
+				requiredArgs = []string{"Project ID"}
+			}
+			for i := range requiredArgs {
+				if len(args) <= i || strings.TrimSpace(args[i]) == "" {
+					prompt := promptui.Prompt{
+						Label: requiredArgs[i],
+						Validate: func(input string) error {
+							if strings.TrimSpace(input) == "" {
+								return fmt.Errorf("%s is required", requiredArgs[i])
+							}
+							return nil
+						},
+					}
+					value, err := prompt.Run()
+					if err != nil {
+						return fmt.Errorf("prompt failed for %s: %w", requiredArgs[i], err)
+					}
+					// Always set the value at the correct index
+					if len(args) > i {
+						args[i] = value
+					} else {
+						// Fill any missing args with empty strings up to i
+						for len(args) < i {
+							args = append(args, "")
+						}
+						args = append(args, value)
+					}
+				}
+			}
+
 			// Validate arguments for the selected provider
 			if err := metadataProvider.ValidateArgs(args); err != nil {
 				return fmt.Errorf("invalid arguments for %s: %w", metadataProvider.Name(), err)
 			}
 
-			fmt.Printf("� Fetching metadata from %s...\n", metadataProvider.Name())
+			fmt.Printf("📡 Fetching metadata from %s...\n", metadataProvider.Name())
 
 			// Fetch metadata from the provider
 			metadata, err := metadataProvider.FetchMetadata(args)
 			if err != nil {
+				// Suppress usage for non-argument errors
+				cmd.SilenceUsage = true
 				return fmt.Errorf("failed to fetch metadata from %s: %w", metadataProvider.Name(), err)
 			}
 

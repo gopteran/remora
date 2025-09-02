@@ -1,7 +1,6 @@
 package remora
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -33,7 +32,7 @@ Common workflows:
 Server Pack Resolution:
   Remora can fetch metadata from various mod platforms to resolve server packs:
   • CurseForge: Requires API key configuration
-  • Modrinth: Requires API key configuration (uses staging API for development)
+  • Modrinth: Requires API key configuration (uses staging API for development/dry-run)
   • Manifest must contain server pack metadata (added via fetch command)
   • Fetches official server packs from supported platforms
   • Ensures containers are suitable for server deployment
@@ -50,7 +49,6 @@ For more information about each command, use:
 	rootCmd.AddCommand(initDaemonCmd())
 
 	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 }

@@ -1,27 +1,65 @@
 [Unit]
 Description=Gopteran Remora Agent
-After=network.target
+Documentation=https://github.com/gopteran/remora
+After=network.target network-online.target
 Wants=network-online.target
+# No explicit container runtime dependencies - configuration will determine which to use
 
 [Service]
+# Service type and behavior
 Type=notify
 NotifyAccess=all
 ExecStart=/usr/local/bin/remora daemon
-Restart=on-failure
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
 RestartSec=5
-TimeoutStartSec=30
-TimeoutStopSec=10
+TimeoutStartSec=60
+TimeoutStopSec=15
+
+# Resource limits
+MemoryLimit=512M
+CPUQuota=50%
+TasksMax=100
+LimitNOFILE=65536
+LimitNPROC=4096
+
+# Environment configuration
+Environment="REMORA_LOG_LEVEL=info"
+# Runtime is determined by config file, not hardcoded
+EnvironmentFile=-/etc/remora/environment
+
+# User and group settings
+User=remora
+Group=remora
+UMask=0027
 
 # Security settings
-Group=remora
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/log/remora /var/lib/remora
+ReadWritePaths=/var/log/remora /var/lib/remora /var/run/remora
 PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictRealtime=true
+MemoryDenyWriteExecute=true
+LockPersonality=true
 
-# Optional: Enable watchdog (uncomment and adjust as needed)
-# WatchdogSec=30
+# Capability settings - minimal set needed for network binding and container operations
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_DAC_READ_SEARCH
+
+# Watchdog configuration
+WatchdogSec=30
+
+# Directory creation
+ExecStartPre=/bin/mkdir -p /var/log/remora /var/lib/remora /var/run/remora
+ExecStartPre=/bin/chown -R remora:remora /var/log/remora /var/lib/remora /var/run/remora
+ExecStartPre=/bin/chmod 750 /var/log/remora /var/lib/remora /var/run/remora
 
 [Install]
 WantedBy=multi-user.target

@@ -41,6 +41,11 @@ func Init() error {
 	logging.LoggerInstance.Debug("RestoreDir: " + RestoreDir)
 	logging.LoggerInstance.Debug("ConfigDir: " + ConfigDir)
 	logging.LoggerInstance.Debug("CertsDir: " + CertsDir)
+	err := createDirs()
+	if err != nil {
+		logging.LoggerInstance.Error("Failed to create necessary directories: " + err.Error())
+		return err
+	}
 
 	return nil
 }

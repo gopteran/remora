@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/image"
@@ -20,7 +21,6 @@ type DockerClient struct {
 func NewDockerClient() (*DockerClient, error) {
 	ctx := context.Background()
 
-	// Create Docker client with default settings (uses DOCKER_HOST env var if set)
 	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Docker client: %w", err)
@@ -48,8 +48,8 @@ func (c *DockerClient) GetClient() *client.Client {
 }
 
 // ListImages lists Docker images
-func ListImages(client *DockerClient, quiet bool) ([]string, error) {
-	images, err := client.client.ImageList(client.ctx, image.ListOptions{})
+func (c *DockerClient) ListImages(quiet bool) ([]string, error) {
+	images, err := c.client.ImageList(c.ctx, image.ListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list images: %w", err)
 	}
@@ -57,38 +57,32 @@ func ListImages(client *DockerClient, quiet bool) ([]string, error) {
 	var result []string
 	for _, img := range images {
 		if quiet {
-			// Just show image ID
 			result = append(result, img.ID[:12])
-		} else {
-			// Show formatted output
-			repository := "<none>"
-			tag := "<none>"
-			if len(img.RepoTags) > 0 && img.RepoTags[0] != "<none>:<none>" {
-				parts := strings.Split(img.RepoTags[0], ":")
-				if len(parts) == 2 {
-					repository = parts[0]
-					tag = parts[1]
-				}
-			}
-
-			// Format size
-			size := fmt.Sprintf("%.1fMB", float64(img.Size)/(1024*1024))
-
-			// Format created time (simplified)
-			created := "unknown"
-
-			line := fmt.Sprintf("%s\t\t%s\t\t%s\t\t%s\t\t%s",
-				repository, tag, img.ID[:12], created, size)
-			result = append(result, line)
+			continue
 		}
+
+		repo, tag := "<none>", "<none>"
+		if len(img.RepoTags) > 0 && img.RepoTags[0] != "<none>:<none>" {
+			parts := strings.SplitN(img.RepoTags[0], ":", 2)
+			if len(parts) == 2 {
+				repo, tag = parts[0], parts[1]
+			}
+		}
+
+		created := time.Unix(img.Created, 0).Format("2006-01-02 15:04:05")
+		size := humanSize(img.Size)
+
+		line := fmt.Sprintf("%s\t%s\t%s\t%s\t%s",
+			repo, tag, img.ID[:12], created, size)
+		result = append(result, line)
 	}
 
 	return result, nil
 }
 
 // ListContainers lists Docker containers
-func ListContainers(client *DockerClient, all bool, quiet bool) ([]string, error) {
-	containers, err := client.client.ContainerList(client.ctx, container.ListOptions{All: all})
+func (c *DockerClient) ListContainers(all bool, quiet bool) ([]string, error) {
+	containers, err := c.client.ContainerList(c.ctx, container.ListOptions{All: all})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list containers: %w", err)
 	}
@@ -96,33 +90,55 @@ func ListContainers(client *DockerClient, all bool, quiet bool) ([]string, error
 	var result []string
 	for _, cont := range containers {
 		if quiet {
-			// Just show container ID
 			result = append(result, cont.ID[:12])
-		} else {
-			// Show formatted output
-			image := cont.Image
-			command := cont.Command
-			if len(command) > 20 {
-				command = command[:17] + "..."
-			}
-
-			// Format names
-			names := ""
-			if len(cont.Names) > 0 {
-				names = strings.TrimPrefix(cont.Names[0], "/")
-			}
-
-			// Format ports
-			ports := ""
-			if len(cont.Ports) > 0 {
-				ports = fmt.Sprintf("%d->%d", cont.Ports[0].PublicPort, cont.Ports[0].PrivatePort)
-			}
-
-			line := fmt.Sprintf("%s\t\t%s\t\t%s\t\t%s\t\t%s\t\t%s\t\t%s",
-				cont.ID[:12], image, command, "unknown", cont.Status, ports, names)
-			result = append(result, line)
+			continue
 		}
+
+		image := cont.Image
+		command := cont.Command
+		if len(command) > 20 {
+			command = command[:17] + "..."
+		}
+
+		created := time.Unix(cont.Created, 0).Format("2006-01-02 15:04:05")
+
+		names := "<none>"
+		if len(cont.Names) > 0 {
+			names = strings.TrimPrefix(cont.Names[0], "/")
+		}
+
+		ports := "<none>"
+		if len(cont.Ports) > 0 {
+			var portList []string
+			for _, p := range cont.Ports {
+				if p.PublicPort != 0 {
+					portList = append(portList, fmt.Sprintf("%d->%d/%s", p.PublicPort, p.PrivatePort, p.Type))
+				} else {
+					portList = append(portList, fmt.Sprintf("%d/%s", p.PrivatePort, p.Type))
+				}
+			}
+			ports = strings.Join(portList, ", ")
+		}
+
+		line := fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s\t%s",
+			cont.ID[:12], image, command, created, cont.Status, ports, names)
+		result = append(result, line)
 	}
 
 	return result, nil
+}
+
+// humanSize converts bytes into a human-readable string
+func humanSize(bytes int64) string {
+	const unit = 1024
+	if bytes < unit {
+		return fmt.Sprintf("%dB", bytes)
+	}
+	div, exp := int64(unit), 0
+	for n := bytes / unit; n >= unit; n /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f%cB",
+		float64(bytes)/float64(div), "kMGTPE"[exp])
 }

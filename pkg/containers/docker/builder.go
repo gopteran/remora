@@ -116,12 +116,12 @@ func BuildImageWithDevMode(contextDir string, devMode bool) (string, error) {
 		return "", fmt.Errorf("failed to build image: %w", err)
 	}
 
-	containerfileType := "Containerfile"
+	containerFile := "Containerfile"
 	if finalDevMode {
-		containerfileType = "Containerfile.test"
+		containerFile = "Containerfile.test"
 	}
 
-	fmt.Printf("✅ Successfully built image: %s (ID: %s) using %s\n", imageName, imageID[:12], containerfileType)
+	fmt.Printf("✅ Successfully built image: %s (ID: %s) using %s\n", imageName, imageID[:12], containerFile)
 
 	// Test the image immediately after building
 	fmt.Println("🧪 Testing image...")

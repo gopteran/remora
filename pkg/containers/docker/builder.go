@@ -82,6 +82,7 @@ func BuildImageWithDevMode(contextDir string, devMode bool) (string, error) {
 	if manifest.Name == "" {
 		return "", fmt.Errorf("FATAL: manifest.json missing required 'name' field")
 	}
+
 	if manifest.Version == "" {
 		return "", fmt.Errorf("FATAL: manifest.json missing required 'version' field")
 	}
@@ -90,7 +91,10 @@ func BuildImageWithDevMode(contextDir string, devMode bool) (string, error) {
 	metadata := manifest.ToContainerMetadata()
 
 	// Generate image name from manifest
-	imageName := GenerateImageName(manifest)
+	imageName, err := GenerateImageName(manifest)
+	if err != nil {
+		return "", fmt.Errorf("failed to generate image name: %w", err)
+	}
 
 	// Convert metadata struct to map[string]string for template rendering
 	metadataMap := map[string]string{
@@ -367,56 +371,107 @@ func (b *ImageBuilder) CreateBuildContext(contextDir string, containerfileConten
 	return &buf, nil
 }
 
-// GenerateImageName creates an image name from the manifest
-func GenerateImageName(manifest *models.MinecraftManifest) string {
-	// Sanitize the name for use as image name
-	name := strings.ToLower(manifest.Name)
-	name = strings.ReplaceAll(name, " ", "-")
-	name = strings.ReplaceAll(name, "_", "-")
+// GenerateImageName creates a valid Docker image reference from a manifest.
+func GenerateImageName(manifest *models.MinecraftManifest) (string, error) {
+	if manifest == nil {
+		return "", fmt.Errorf("nil manifest")
+	}
 
-	// Remove any characters that aren't valid in image names
-	var result strings.Builder
-	for _, r := range name {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '.' {
-			result.WriteRune(r)
+	repo := sanitizeRepo(manifest.Name)
+	tag := sanitizeTag(manifest.Version)
+
+	return fmt.Sprintf("%s:%s", repo, tag), nil
+}
+
+// sanitizeRepo normalizes a string into a valid Docker repository component.
+// Rules: [a-z0-9]+(?:[._-][a-z0-9]+)*, max 255 chars.
+func sanitizeRepo(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		return "minecraft-modpack"
+	}
+
+	var out []rune
+	prevSep := true // block leading separators
+
+	isAlnum := func(r rune) bool { return (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') }
+	isSep := func(r rune) bool { return r == '.' || r == '_' || r == '-' }
+
+	for _, r := range s {
+		switch {
+		case isAlnum(r):
+			out = append(out, r)
+			prevSep = false
+		case isSep(r):
+			if !prevSep { // collapse consecutive separators
+				out = append(out, r)
+				prevSep = true
+			}
+		default:
+			if !prevSep {
+				out = append(out, '-')
+				prevSep = true
+			}
 		}
 	}
 
-	imageName := result.String()
-	if imageName == "" {
-		imageName = "minecraft-modpack"
+	// trim trailing separators
+	for len(out) > 0 && (out[len(out)-1] == '.' || out[len(out)-1] == '_' || out[len(out)-1] == '-') {
+		out = out[:len(out)-1]
 	}
 
-	// Add version tag
-	version := manifest.Version
-	if version == "" {
-		version = "latest"
+	if len(out) == 0 {
+		return "minecraft-modpack"
 	}
-	
-	// Sanitize version for Docker image tag
-	version = strings.ToLower(version)
-	version = strings.ReplaceAll(version, " ", "-")
-	version = strings.ReplaceAll(version, "_", "-")
-	
-	// Remove .zip extension if present
-	if strings.HasSuffix(version, ".zip") {
-		version = strings.TrimSuffix(version, ".zip")
+	if len(out) > 255 {
+		out = out[:255]
 	}
-	
-	// Remove any characters that aren't valid in image tags
-	var versionResult strings.Builder
-	for _, r := range version {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '.' {
-			versionResult.WriteRune(r)
+	return string(out)
+}
+
+// sanitizeTag normalizes a string into a valid Docker tag.
+// Rules: [A-Za-z0-9_][A-Za-z0-9_.-]{0,127}, defaults to "latest".
+func sanitizeTag(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "latest"
+	}
+
+	// Strip .zip suffix if present
+	if strings.HasSuffix(strings.ToLower(s), ".zip") {
+		s = s[:len(s)-4]
+	}
+
+	var out []rune
+	isAllowed := func(r rune) bool {
+		return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
+			(r >= '0' && r <= '9') || r == '_' || r == '-' || r == '.'
+	}
+	for _, r := range s {
+		if isAllowed(r) {
+			out = append(out, r)
+		} else {
+			out = append(out, '-') // normalize invalid chars
 		}
 	}
-	version = versionResult.String()
-	
-	if version == "" {
-		version = "latest"
+
+	if len(out) == 0 {
+		return "latest"
 	}
 
-	return fmt.Sprintf("%s:%s", imageName, version)
+	// tag must start with alnum or underscore
+	first := out[0]
+	startOK := (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') ||
+		(first >= '0' && first <= '9') || first == '_'
+	if !startOK {
+		out = append([]rune{'v'}, out...) // prefix with 'v'
+	}
+
+	if len(out) > 128 {
+		out = out[:128]
+	}
+
+	return string(out)
 }
 
 // BuildImageWithEngine builds a Docker image from templates + metadata (backward compatibility)

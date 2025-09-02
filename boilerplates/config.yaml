@@ -27,3 +27,4 @@ curseforge:
 # Modrinth API configuration
 modrinth:
   api_key: ""  # Your Modrinth API key for fetching server packs (required for staging API)
+  directory: "" # Path to the directory to store downloaded packs via remora

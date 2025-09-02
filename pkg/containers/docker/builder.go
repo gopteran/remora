@@ -34,12 +34,12 @@ func NewImageBuilder(dockerClient *DockerClient) *ImageBuilder {
 
 // BuildImage is a simplified wrapper that handles the full build process
 func BuildImage(contextDir string) error {
-	_, err := BuildImageWithDevMode(contextDir, false)
+	_, err := BuildDevImage(contextDir, false)
 	return err
 }
 
-// BuildImageWithDevMode is a wrapper that handles the full build process with dev mode option
-func BuildImageWithDevMode(contextDir string, devMode bool) (string, error) {
+// BuildDevImage is a wrapper that handles the full build process with dev mode option
+func BuildDevImage(contextDir string, devMode bool) (string, error) {
 	// Use current directory if contextDir is empty
 	if contextDir == "" {
 		var err error

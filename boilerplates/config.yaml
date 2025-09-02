@@ -21,10 +21,14 @@ build:
 
 # CurseForge API configuration
 curseforge:
-  api_key: ""  # Your CurseForge API key for fetching server packs
+  api_key: "1234567890"  # Your CurseForge API key for fetching server packs
   directory: ""  # Path to the directory to store downloaded packs via remora
 
 # Modrinth API configuration
 modrinth:
-  api_key: ""  # Your Modrinth API key for fetching server packs (required for staging API)
+  api_key: "1234567890"  # Your Modrinth API key for fetching server packs (required for staging API)
   directory: "" # Path to the directory to store downloaded packs via remora
+
+certificates:
+  - name: "example.com" # Domain name for the certificate, can be a local domain
+    node: "example-node" # Node name for the certificate

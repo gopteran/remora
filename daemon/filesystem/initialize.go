@@ -13,6 +13,7 @@ var (
 	TempDir    string
 	RestoreDir string
 	ConfigDir  string
+	CertsDir   string
 )
 
 func Init() error {
@@ -24,12 +25,14 @@ func Init() error {
 		TempDir = filepath.Join(base, "tmp")
 		RestoreDir = filepath.Join(base, "restores")
 		ConfigDir = filepath.Join(base, "config")
+		CertsDir = filepath.Join(base, "certs")
 	} else {
 		base := "/var/lib/remora"
 		BackupDir = filepath.Join(base, "backups")
 		TempDir = filepath.Join(base, "tmp")
 		RestoreDir = filepath.Join(base, "restores")
 		ConfigDir = filepath.Join(base, "config")
+		CertsDir = filepath.Join(base, "certs")
 	}
 
 	logging.LoggerInstance.Info("Filesystem paths initialized")
@@ -37,14 +40,19 @@ func Init() error {
 	logging.LoggerInstance.Debug("TempDir: " + TempDir)
 	logging.LoggerInstance.Debug("RestoreDir: " + RestoreDir)
 	logging.LoggerInstance.Debug("ConfigDir: " + ConfigDir)
+	logging.LoggerInstance.Debug("CertsDir: " + CertsDir)
 
 	return nil
 }
 
-// CreateDirs creates the necessary filesystem directories for backups, temp files, and restores.
-func CreateDirs() error {
+// createDirs creates the necessary filesystem directories for backups, temp files, and restores.
+func createDirs() error {
 
-	for _, dir := range []string{BackupDir, TempDir, RestoreDir} {
+	for _, dir := range []string{BackupDir, TempDir, RestoreDir, ConfigDir, CertsDir} {
+		if dir == "" {
+			logging.LoggerInstance.Warn("Skipping creation of empty directory path")
+			continue
+		}
 		// Directory permissions are acceptable for this application
 		//gosec:disable G301
 		if err := os.MkdirAll(dir, 0755); err != nil {
@@ -58,19 +66,9 @@ func CreateDirs() error {
 	return nil
 }
 
-// EnsureDirectoriesExist ensures all required directories exist and creates them if necessary
-func EnsureDirectoriesExist() error {
-	// First initialize the paths
-	if err := Init(); err != nil {
-		return err
-	}
-
-	// Then create the directories
-	return CreateDirs()
-}
 
 // CleanTempDir removes all files from the temporary directory
-func CleanTempDir() error {
+func CleanTemp() error {
 	if TempDir == "" {
 		logging.LoggerInstance.Warn("TempDir not initialized, call Init() first")
 		return nil
@@ -106,5 +104,7 @@ func GetDirectoryInfo() map[string]string {
 		"backup":  BackupDir,
 		"temp":    TempDir,
 		"restore": RestoreDir,
+		"config":  ConfigDir,
+		"certs":   CertsDir,
 	}
 }

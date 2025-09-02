@@ -28,3 +28,7 @@ curseforge:
 modrinth:
   api_key: "1234567890"  # Your Modrinth API key for fetching server packs (required for staging API)
   directory: "" # Path to the directory to store downloaded packs via remora
+
+certificates:
+  - name: "example.com" # Domain name for the certificate, can be a local domain
+    node: "example-node" # Node name for the certificate

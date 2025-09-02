@@ -25,7 +25,6 @@ The build process:
 1. Validates the manifest.json file
 2. Generates a Containerfile from templates using existing manifest data
 3. Builds the container image using Docker
-4. Pushes the image to the registry
 
 Note: Server pack resolution should be done during 'fetch' or 'init' phase, not during build.
 The build command uses the manifest as-is without making any API calls.
@@ -58,7 +57,7 @@ Examples:
 			}
 
 			// Call Docker container build logic with dev mode
-			imageTag, err := docker.BuildImageWithDevMode(contextDir, devMode)
+			imageTag, err := docker.BuildDevImage(contextDir, devMode)
 			if err != nil {
 				return fmt.Errorf("failed to build image: %w", err)
 			}
@@ -66,9 +65,9 @@ Examples:
 			fmt.Println("✅ Build completed successfully")
 
 			// Push is mandatory per TOS
-			fmt.Println("📤 Pushing image...")
+			fmt.Println("📤 Uploading image...")
 			if err := docker.PushImage(imageTag); err != nil {
-				return fmt.Errorf("failed to push image: %w", err)
+				return fmt.Errorf("failed to upload image: %w", err)
 			}
 			fmt.Println("🚀 Image shared!")
 			return nil

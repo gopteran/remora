@@ -91,7 +91,7 @@ type ModrinthProvider struct {
 // NewModrinthProvider creates a new Modrinth provider
 func NewModrinthProvider(cfg *config.Config) (*ModrinthProvider, error) {
 	if cfg.Modrinth.APIKey == "" {
-		return nil, fmt.Errorf("Modrinth API key not configured. Please set it in config.yaml or use REMORA_MODRINTH_API_KEY environment variable")
+		return nil, fmt.Errorf("modrinth API key not configured. Please set it in config.yaml or use REMORA_MODRINTH_API_KEY environment variable")
 	}
 
 	return &ModrinthProvider{
@@ -117,7 +117,7 @@ func (p *ModrinthProvider) RequiresAPIKey() bool {
 // ValidateArgs validates the arguments for Modrinth
 func (p *ModrinthProvider) ValidateArgs(args []string) error {
 	if len(args) != 1 {
-		return fmt.Errorf("Modrinth requires exactly 1 argument: [project-id]")
+		return fmt.Errorf("modrinth re	quires exactly 1 argument: [project-id]")
 	}
 
 	if args[0] == "" {

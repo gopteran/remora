@@ -9,7 +9,7 @@ ARG MOD_VERSION={{.PackageVersion | default "1.0.0"}}
 ARG DOWNLOAD_URL={{.DownloadUrl | default "https://example.com/download"}}
 ARG GAME_VERSION={{.GameVersion | default "1.0.0"}}
 
-FROM nginx:alpine
+FROM localhost:5000:gopteran/nginx:alpine
 
 WORKDIR /usr/share/nginx/html
 

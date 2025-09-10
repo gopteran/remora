@@ -103,9 +103,9 @@ func StartDaemonRouter() {
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  120 * time.Second,
 	}
-
+	
 	log.Println("Starting HTTPS server on :8443")
-	log.Fatal(srv.ListenAndServeTLS("server.crt", "server.key"))
+	log.Fatal(srv.ListenAndServeTLS(viper.GetString("public.crt"), viper.GetString("private.key")))
 }
 
 // handleBuild processes container build requests

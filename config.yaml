@@ -32,3 +32,6 @@ modrinth:
 certificates:
   - name: "example.com" # Domain name for the certificate, can be a local domain
     node: "example-node" # Node name for the certificate
+    public: "path/to/public.crt" # Path to the public certificate file
+    private: "path/to/private.key" # Path to the private key file
+    

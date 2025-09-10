@@ -48,7 +48,7 @@ func PushImage(imageTag string) error {
 	pusher := NewImagePusher(dockerClient)
 
 	// HARDCODED: Generate proper tag for private registry (cannot be changed)
-	const PRIVATE_REGISTRY = "registry.gopteran.dev"
+	const PRIVATE_REGISTRY = "localhost:5000"
 	registryTag := GenerateImageTag(imageTag, PRIVATE_REGISTRY)
 
 	// FAIL FAST: Verify the image exists locally before attempting to tag/push
@@ -84,7 +84,7 @@ func (p *ImagePusher) PushImageToRegistry(imageID string, options PushOptions) e
 	}
 
 	// FAIL FAST: Ensure we're only pushing to the hardcoded private registry
-	const PRIVATE_REGISTRY = "registry.gopteran.dev"
+	const PRIVATE_REGISTRY = "localhost:5000"
 	if !strings.HasPrefix(options.Tag, PRIVATE_REGISTRY+"/") {
 		return fmt.Errorf("FATAL: unauthorized registry - only %s registry is allowed", PRIVATE_REGISTRY)
 	}
@@ -139,7 +139,7 @@ func (p *ImagePusher) PushImageToRegistry(imageID string, options PushOptions) e
 	if strings.Contains(responseStr, "error") || strings.Contains(responseStr, "denied") ||
 		strings.Contains(responseStr, "unauthorized") || strings.Contains(responseStr, "not found") ||
 		strings.Contains(responseStr, "no such host") {
-		return fmt.Errorf("FATAL: push failed - registry not accessible (registry.gopteran.dev not yet configured)")
+		return fmt.Errorf("FATAL: push failed - registry not accessible or authentication failed: %s", responseStr)
 	}
 
 	fmt.Println("✅ Image pushed successfully!")
@@ -149,7 +149,7 @@ func (p *ImagePusher) PushImageToRegistry(imageID string, options PushOptions) e
 // GenerateImageTag creates a proper image tag for pushing
 func GenerateImageTag(imageName, _ string) string {
 	// HARDCODED: Private registry - cannot be changed in releases
-	const PRIVATE_REGISTRY = "registry.gopteran.dev"
+	const PRIVATE_REGISTRY = "localhost:5000"
 
 	// Security: Use only the hardcoded private registry
 	registry := PRIVATE_REGISTRY

@@ -165,7 +165,7 @@ func (dm *DaemonManager) SetupGracefulShutdown() {
 	}()
 }
 
-// Legacy function for backward compatibility
+// Check if the daemon is running
 func IsDaemonRunning() bool {
 	return GetDaemonManager().IsRunning()
 }

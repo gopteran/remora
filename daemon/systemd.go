@@ -13,6 +13,15 @@ import (
 	"github.com/gopteran/remora/pkg/logging"
 )
 
+// SystemdNotifierInterface defines the interface for systemd notifications
+type SystemdNotifierInterface interface {
+	NotifyReady() error
+	NotifyStatus(status string) error
+	NotifyStopping() error
+	NotifyWatchdog() error
+	GetWatchdogInterval() (time.Duration, error)
+}
+
 // SystemdNotifier handles systemd service notifications
 type SystemdNotifier struct {
 	enabled bool

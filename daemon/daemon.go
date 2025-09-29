@@ -18,7 +18,7 @@ type DaemonManager struct {
 	mutex           sync.RWMutex
 	ctx             context.Context
 	cancel          context.CancelFunc
-	systemdNotifier *SystemdNotifier
+	systemdNotifier SystemdNotifierInterface
 }
 
 var daemonManager *DaemonManager

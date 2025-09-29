@@ -4,7 +4,7 @@ package version
 // This makes version information centralized and easily accessible
 
 // Version constants
-const (
+var (
 	// Version is the current version of the application
 	Version = "0.1.0"
 

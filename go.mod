@@ -11,6 +11,7 @@ require (
 	github.com/moby/moby/client v0.1.0-alpha.0
 	github.com/spf13/cobra v1.9.1
 	github.com/spf13/viper v1.20.1
+	github.com/stretchr/testify v1.10.0
 	github.com/xrash/smetrics v0.0.0-20250705151800-55b8f293f342
 )
 

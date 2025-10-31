@@ -25,6 +25,7 @@ type SystemdNotifierInterface interface {
 // SystemdNotifier handles systemd service notifications
 type SystemdNotifier struct {
 	enabled bool
+	logger  *logging.Logger
 }
 
 // NewSystemdNotifier creates a new systemd notifier
@@ -33,13 +34,21 @@ func NewSystemdNotifier() *SystemdNotifier {
 	enabled, _ := daemon.SdNotify(false, "")
 	return &SystemdNotifier{
 		enabled: enabled,
+		logger:  nil, // Will be set later if needed
 	}
+}
+
+// SetLogger sets the logger for this notifier
+func (s *SystemdNotifier) SetLogger(logger *logging.Logger) {
+	s.logger = logger
 }
 
 // NotifyReady tells systemd that the service is ready
 func (s *SystemdNotifier) NotifyReady() error {
 	if !s.enabled {
-		logging.LoggerInstance.Debug("Systemd notifications disabled - not running under systemd")
+		if s.logger != nil {
+			s.logger.Debug().Msg("Systemd notifications disabled - not running under systemd")
+		}
 		return nil
 	}
 
@@ -49,9 +58,13 @@ func (s *SystemdNotifier) NotifyReady() error {
 	}
 
 	if sent {
-		logging.LoggerInstance.Info("Notified systemd that service is ready")
+		if s.logger != nil {
+			s.logger.Info().Msg("Notified systemd that service is ready")
+		}
 	} else {
-		logging.LoggerInstance.Debug("Systemd notification not sent (not running under systemd)")
+		if s.logger != nil {
+			s.logger.Debug().Msg("Systemd notification not sent (not running under systemd)")
+		}
 	}
 
 	return nil
@@ -68,8 +81,8 @@ func (s *SystemdNotifier) NotifyStatus(status string) error {
 		return fmt.Errorf("failed to notify systemd of status: %w", err)
 	}
 
-	if sent {
-		logging.LoggerInstance.Debug(fmt.Sprintf("Notified systemd of status: %s", status))
+	if sent && s.logger != nil {
+		s.logger.Debug().Str("status", status).Msg("Notified systemd of status")
 	}
 
 	return nil
@@ -86,8 +99,8 @@ func (s *SystemdNotifier) NotifyStopping() error {
 		return fmt.Errorf("failed to notify systemd of stopping: %w", err)
 	}
 
-	if sent {
-		logging.LoggerInstance.Info("Notified systemd that service is stopping")
+	if sent && s.logger != nil {
+		s.logger.Info().Msg("Notified systemd that service is stopping")
 	}
 
 	return nil
@@ -104,8 +117,8 @@ func (s *SystemdNotifier) NotifyWatchdog() error {
 		return fmt.Errorf("failed to send watchdog ping: %w", err)
 	}
 
-	if sent {
-		logging.LoggerInstance.Debug("Sent watchdog ping to systemd")
+	if sent && s.logger != nil {
+		s.logger.Debug().Msg("Sent watchdog ping to systemd")
 	}
 
 	return nil
@@ -173,8 +186,8 @@ func (s *SystemdNotifier) CreateService() (bool, error) {
 		return false, fmt.Errorf("failed to create systemd service: %w", err)
 	}
 
-	if sent {
-		logging.LoggerInstance.Info("Created systemd service")
+	if sent && s.logger != nil {
+		s.logger.Info().Msg("Created systemd service")
 		return true, nil
 	}
 

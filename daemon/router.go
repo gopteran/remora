@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/gopteran/remora/pkg/config"
+	"github.com/gopteran/remora/pkg/logging"
 	"github.com/gopteran/remora/pkg/models"
-	"github.com/spf13/viper"
 )
 
 // Response structures for API endpoints
@@ -38,15 +38,17 @@ type BuildResponse struct {
 }
 
 // Helper functions for JSON responses
-func writeJSONResponse(w http.ResponseWriter, statusCode int, response APIResponse) {
+func writeJSONResponse(logger *logging.Logger, w http.ResponseWriter, statusCode int, response APIResponse) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
 	if err := json.NewEncoder(w).Encode(response); err != nil {
-		log.Printf("Error encoding JSON response: %v", err)
+		if logger != nil {
+			logger.Error().Err(err).Msg("Error encoding JSON response")
+		}
 	}
 }
 
-func writeErrorResponse(w http.ResponseWriter, statusCode int, message string, err error) {
+func writeErrorResponse(logger *logging.Logger, w http.ResponseWriter, statusCode int, message string, err error) {
 	response := APIResponse{
 		Success: false,
 		Message: message,
@@ -54,29 +56,27 @@ func writeErrorResponse(w http.ResponseWriter, statusCode int, message string, e
 	if err != nil {
 		response.Error = err.Error()
 	}
-	writeJSONResponse(w, statusCode, response)
+	writeJSONResponse(logger, w, statusCode, response)
 }
 
-func writeSuccessResponse(w http.ResponseWriter, message string, data interface{}) {
+func writeSuccessResponse(logger *logging.Logger, w http.ResponseWriter, message string, data interface{}) {
 	response := APIResponse{
 		Success: true,
 		Message: message,
 		Data:    data,
 	}
-	writeJSONResponse(w, http.StatusOK, response)
+	writeJSONResponse(logger, w, http.StatusOK, response)
 }
 
-func StartDaemonRouter() {
-	runtime, err := handleRuntime()
-	if err != nil {
-		log.Fatalf("Error getting runtime: %v", err)
-	}
-	log.Printf("Starting daemon with runtime: %s", runtime)
-
-	// Initialize daemon manager
-	dm := GetDaemonManager()
+func StartDaemonRouter(cfg *config.Config, logger *logging.Logger) {
+	// Initialize daemon manager with dependencies
+	systemdNotifier := NewSystemdNotifier()
+	dm := NewDaemonManager(systemdNotifier, logger)
 	if err := dm.Start(); err != nil {
-		log.Fatalf("Failed to start daemon manager: %v", err)
+		if logger != nil {
+			logger.Fatal().Err(err).Msg("Failed to start daemon manager")
+		}
+		return
 	}
 
 	// Setup graceful shutdown
@@ -103,34 +103,40 @@ func StartDaemonRouter() {
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  120 * time.Second,
 	}
-	
-	log.Println("Starting HTTPS server on :8443")
-	log.Fatal(srv.ListenAndServeTLS(viper.GetString("public.crt"), viper.GetString("private.key")))
+
+	if logger != nil {
+		logger.Info().Msg("Starting HTTPS server on :8443")
+	}
+	if err := srv.ListenAndServeTLS("server.crt", "server.key"); err != nil {
+		if logger != nil {
+			logger.Fatal().Err(err).Msg("Failed to start HTTPS server")
+		}
+	}
 }
 
 // handleBuild processes container build requests
 func handleBuild(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeErrorResponse(w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		writeErrorResponse(w, http.StatusBadRequest, "Failed to read request body", err)
+		writeErrorResponse(nil, w, http.StatusBadRequest, "Failed to read request body", err)
 		return
 	}
 	defer r.Body.Close()
 
 	var buildOptions models.BuildOptions
 	if err := json.Unmarshal(body, &buildOptions); err != nil {
-		writeErrorResponse(w, http.StatusBadRequest, "Invalid JSON in request body", err)
+		writeErrorResponse(nil, w, http.StatusBadRequest, "Invalid JSON in request body", err)
 		return
 	}
 
 	// Validate build options
 	if buildOptions.Dockerfile == "" {
-		writeErrorResponse(w, http.StatusBadRequest, "Dockerfile path is required", nil)
+		writeErrorResponse(nil, w, http.StatusBadRequest, "Dockerfile path is required", nil)
 		return
 	}
 
@@ -146,22 +152,17 @@ func handleBuild(w http.ResponseWriter, r *http.Request) {
 		Logs:      "Build process initiated...",
 	}
 
-	writeSuccessResponse(w, "Build started successfully", buildResponse)
+	writeSuccessResponse(nil, w, "Build started successfully", buildResponse)
 }
 
 // handleStatus returns the current daemon status
 func handleStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeErrorResponse(w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
-	runtime, err := handleRuntime()
-	if err != nil {
-		writeErrorResponse(w, http.StatusInternalServerError, "Failed to get runtime", err)
-		return
-	}
-
+	runtime := "docker" // Default to docker for now
 	dm := GetDaemonManager()
 	uptime := dm.GetUptime()
 
@@ -173,7 +174,7 @@ func handleStatus(w http.ResponseWriter, r *http.Request) {
 		IsHealthy: dm.IsRunning(),
 	}
 
-	writeSuccessResponse(w, "Daemon status retrieved", status)
+	writeSuccessResponse(nil, w, "Daemon status retrieved", status)
 }
 
 // formatDuration formats a duration into a human-readable string
@@ -187,7 +188,7 @@ func formatDuration(d time.Duration) string {
 // handleLogs returns container or daemon logs
 func handleLogs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeErrorResponse(w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
@@ -210,7 +211,7 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 		logs = fmt.Sprintf("Daemon logs (last %d lines)\n[INFO] Daemon started successfully\n[INFO] Runtime configured: docker\n[DEBUG] Listening on port 8443", tail)
 	}
 
-	writeSuccessResponse(w, "Logs retrieved successfully", map[string]interface{}{
+	writeSuccessResponse(nil, w, "Logs retrieved successfully", map[string]interface{}{
 		"container": containerName,
 		"tailLines": tail,
 		"logs":      logs,
@@ -220,7 +221,7 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 // handleStop stops a container or the daemon
 func handleStop(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeErrorResponse(w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
@@ -229,11 +230,11 @@ func handleStop(w http.ResponseWriter, r *http.Request) {
 		// Stop daemon
 		dm := GetDaemonManager()
 		if err := dm.Stop(); err != nil {
-			writeErrorResponse(w, http.StatusInternalServerError, "Failed to stop daemon", err)
+			writeErrorResponse(nil, w, http.StatusInternalServerError, "Failed to stop daemon", err)
 			return
 		}
 
-		writeSuccessResponse(w, "Daemon stop initiated", map[string]string{
+		writeSuccessResponse(nil, w, "Daemon stop initiated", map[string]string{
 			"action": "daemon_stop",
 			"status": "stopping",
 		})
@@ -241,7 +242,7 @@ func handleStop(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Stop specific container
-	writeSuccessResponse(w, "Container stop initiated", map[string]string{
+	writeSuccessResponse(nil, w, "Container stop initiated", map[string]string{
 		"container": containerName,
 		"action":    "container_stop",
 		"status":    "stopping",
@@ -251,20 +252,20 @@ func handleStop(w http.ResponseWriter, r *http.Request) {
 // handleRestart restarts a container or the daemon
 func handleRestart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeErrorResponse(w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
 	containerName := r.URL.Query().Get("container")
 	if containerName == "" {
-		writeSuccessResponse(w, "Daemon restart initiated", map[string]string{
+		writeSuccessResponse(nil, w, "Daemon restart initiated", map[string]string{
 			"action": "daemon_restart",
 			"status": "restarting",
 		})
 		return
 	}
 
-	writeSuccessResponse(w, "Container restart initiated", map[string]string{
+	writeSuccessResponse(nil, w, "Container restart initiated", map[string]string{
 		"container": containerName,
 		"action":    "container_restart",
 		"status":    "restarting",
@@ -274,14 +275,14 @@ func handleRestart(w http.ResponseWriter, r *http.Request) {
 // handleHealth provides a simple health check endpoint
 func handleHealth(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeErrorResponse(w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
 	dm := GetDaemonManager()
 	uptime := dm.GetUptime()
 
-	writeSuccessResponse(w, "Daemon is healthy", map[string]interface{}{
+	writeSuccessResponse(nil, w, "Daemon is healthy", map[string]interface{}{
 		"status":    "healthy",
 		"timestamp": time.Now(),
 		"uptime":    formatDuration(uptime),
@@ -303,43 +304,32 @@ func handleContainers(w http.ResponseWriter, r *http.Request) {
 				Network: "bridge",
 			},
 		}
-		writeSuccessResponse(w, "Containers retrieved", containers)
+		writeSuccessResponse(nil, w, "Containers retrieved", containers)
 
 	case http.MethodPost:
 		// Create container
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
-			writeErrorResponse(w, http.StatusBadRequest, "Failed to read request body", err)
+			writeErrorResponse(nil, w, http.StatusBadRequest, "Failed to read request body", err)
 			return
 		}
 		defer r.Body.Close()
 
 		var container models.Container
 		if err := json.Unmarshal(body, &container); err != nil {
-			writeErrorResponse(w, http.StatusBadRequest, "Invalid JSON in request body", err)
+			writeErrorResponse(nil, w, http.StatusBadRequest, "Invalid JSON in request body", err)
 			return
 		}
 
 		// Validate container configuration
 		if container.Name == "" || container.Image == "" {
-			writeErrorResponse(w, http.StatusBadRequest, "Container name and image are required", nil)
+			writeErrorResponse(nil, w, http.StatusBadRequest, "Container name and image are required", nil)
 			return
 		}
 
-		writeSuccessResponse(w, "Container created successfully", container)
+		writeSuccessResponse(nil, w, "Container created successfully", container)
 
 	default:
-		writeErrorResponse(w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 	}
-}
-
-func handleRuntime() (string, error) {
-	// Get runtime from yaml file
-	runtime := viper.GetString("runtime")
-	if runtime == "" {
-		// If not set, then something went wrong
-		return "", fmt.Errorf("runtime has not been set in the config file.\n Valid options are:\n - docker\n - podman\n - containerd")
-	}
-
-	return runtime, nil
 }

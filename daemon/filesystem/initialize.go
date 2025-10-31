@@ -16,7 +16,7 @@ var (
 	CertsDir   string
 )
 
-func Init() error {
+func Init(logger *logging.Logger) error {
 	// Windows support is included for potential future compatibility,
 	// even though the primary development and deployment environment is not Windows.
 	if runtime.GOOS == "windows" {
@@ -35,15 +35,15 @@ func Init() error {
 		CertsDir = filepath.Join(base, "certs")
 	}
 
-	logging.LoggerInstance.Info("Filesystem paths initialized")
-	logging.LoggerInstance.Debug("BackupDir: " + BackupDir)
-	logging.LoggerInstance.Debug("TempDir: " + TempDir)
-	logging.LoggerInstance.Debug("RestoreDir: " + RestoreDir)
-	logging.LoggerInstance.Debug("ConfigDir: " + ConfigDir)
-	logging.LoggerInstance.Debug("CertsDir: " + CertsDir)
-	err := createDirs()
+	if logger != nil {
+		logger.Info().Msg("Filesystem paths initialized")
+		logger.Debug().Str("backupDir", BackupDir).Str("tempDir", TempDir).Str("restoreDir", RestoreDir).Str("configDir", ConfigDir).Str("certsDir", CertsDir).Msg("Directories configured")
+	}
+	err := createDirs(logger)
 	if err != nil {
-		logging.LoggerInstance.Error("Failed to create necessary directories: " + err.Error())
+		if logger != nil {
+			logger.Error().Err(err).Msg("Failed to create necessary directories")
+		}
 		return err
 	}
 
@@ -51,51 +51,70 @@ func Init() error {
 }
 
 // createDirs creates the necessary filesystem directories for backups, temp files, and restores.
-func createDirs() error {
+func createDirs(logger *logging.Logger) error {
 
 	for _, dir := range []string{BackupDir, TempDir, RestoreDir, ConfigDir, CertsDir} {
 		if dir == "" {
-			logging.LoggerInstance.Warn("Skipping creation of empty directory path")
+			if logger != nil {
+				logger.Warn().Msg("Skipping creation of empty directory path")
+			}
 			continue
 		}
 		// Directory permissions are acceptable for this application
 		//gosec:disable G301
 		if err := os.MkdirAll(dir, 0755); err != nil {
-			logging.LoggerInstance.Error("Failed to create directory: " + dir + " - " + err.Error())
+			if logger != nil {
+				logger.Error().Str("directory", dir).Err(err).Msg("Failed to create directory")
+			}
 			return err
 		}
-		logging.LoggerInstance.Debug("Created directory: " + dir)
+		if logger != nil {
+			logger.Debug().Str("directory", dir).Msg("Created directory")
+		}
 	}
 
-	logging.LoggerInstance.Info("All filesystem directories created successfully")
+	if logger != nil {
+		logger.Info().Msg("All filesystem directories created successfully")
+	}
 	return nil
 }
 
-
 // CleanTempDir removes all files from the temporary directory
-func CleanTemp() error {
+func CleanTemp(logger *logging.Logger) error {
 	if TempDir == "" {
-		logging.LoggerInstance.Warn("TempDir not initialized, call Init() first")
+		if logger != nil {
+			logger.Warn().Msg("TempDir not initialized, call Init() first")
+		}
 		return nil
 	}
 
-	logging.LoggerInstance.Info("Cleaning temporary directory: " + TempDir)
+	if logger != nil {
+		logger.Info().Str("tempDir", TempDir).Msg("Cleaning temporary directory")
+	}
 
 	files, err := filepath.Glob(filepath.Join(TempDir, "*"))
 	if err != nil {
-		logging.LoggerInstance.Error("Failed to list temp files: " + err.Error())
+		if logger != nil {
+			logger.Error().Err(err).Msg("Failed to list temp files")
+		}
 		return err
 	}
 
 	for _, file := range files {
 		if err := os.RemoveAll(file); err != nil {
-			logging.LoggerInstance.Error("Failed to remove temp file: " + file + " - " + err.Error())
+			if logger != nil {
+				logger.Error().Str("file", file).Err(err).Msg("Failed to remove temp file")
+			}
 			return err
 		}
-		logging.LoggerInstance.Debug("Removed temp file: " + file)
+		if logger != nil {
+			logger.Debug().Str("file", file).Msg("Removed temp file")
+		}
 	}
 
-	logging.LoggerInstance.Info("Temporary directory cleaned successfully")
+	if logger != nil {
+		logger.Info().Msg("Temporary directory cleaned successfully")
+	}
 	return nil
 }
 

@@ -5,7 +5,7 @@ import (
 )
 
 func Main() {
-	rootCmd := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "remora",
 		Short: "Remora - Container build tool for Minecraft modpacks",
 		Long: `Remora is a CLI tool for building and managing container images from Minecraft modpack manifests.
@@ -40,13 +40,13 @@ For more information about each command, use:
 	}
 
 	// Add commands
-	rootCmd.AddCommand(BuildCommand())
-	rootCmd.AddCommand(createInitCommand())
-	rootCmd.AddCommand(createListCommand())
-	rootCmd.AddCommand(createFetchCommand())
-	rootCmd.AddCommand(initDaemonCmd())
+	cmd.AddCommand(BuildCommand())
+	cmd.AddCommand(createInitCommand())
+	cmd.AddCommand(createListCommand())
+	cmd.AddCommand(createFetchCommand())
+	cmd.AddCommand(initDaemonCmd())
 
-	if err := rootCmd.Execute(); err != nil {
+	if err := cmd.Execute(); err != nil {
 		panic(err)
 	}
 }

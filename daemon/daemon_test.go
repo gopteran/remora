@@ -49,6 +49,9 @@ func TestDaemonManager_StartStop(t *testing.T) {
 	err := dm.Start()
 	require.NoError(t, err)
 	assert.True(t, dm.IsRunning())
+
+	// Small delay to ensure uptime is non-zero
+	time.Sleep(1 * time.Millisecond)
 	assert.Greater(t, dm.GetUptime(), time.Duration(0))
 
 	// Try to start again - should fail

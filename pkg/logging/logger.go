@@ -2,36 +2,46 @@ package logging
 
 import (
 	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/gopteran/remora/pkg/config"
+	"github.com/rs/zerolog"
 )
 
-// Global logger instance
-var LoggerInstance *slog.Logger
-var logLevel *slog.LevelVar
+// Logger wraps zerolog.Logger with additional functionality
+type Logger struct {
+	*zerolog.Logger
+}
 
 // NewLogger creates a structured logger based on config
-func NewLogger(cfg config.LogConfig) (*slog.Logger, *slog.LevelVar, error) {
-	var level slog.Level
+func NewLogger(cfg config.LogConfig) (*Logger, error) {
+	var level zerolog.Level
 	switch cfg.Level {
 	case "debug":
-		level = slog.LevelDebug
+		level = zerolog.DebugLevel
 	case "info":
-		level = slog.LevelInfo
+		level = zerolog.InfoLevel
 	case "warn":
-		level = slog.LevelWarn
+		level = zerolog.WarnLevel
 	case "error":
-		level = slog.LevelError
+		level = zerolog.ErrorLevel
 	default:
-		level = slog.LevelInfo
+		level = zerolog.InfoLevel
 	}
 
-	var writer io.Writer = os.Stdout
+	var writers []io.Writer
 
+	// Always write to console
+	consoleWriter := zerolog.ConsoleWriter{
+		Out:        os.Stdout,
+		TimeFormat: time.RFC3339,
+	}
+	writers = append(writers, consoleWriter)
+
+	// Add file writer if configured
 	if cfg.File != "" {
 		var logDir string
 		if runtime.GOOS == "windows" {
@@ -39,70 +49,66 @@ func NewLogger(cfg config.LogConfig) (*slog.Logger, *slog.LevelVar, error) {
 		} else {
 			logDir = "/var/log/remora"
 		}
+
 		// Directory permissions are acceptable for this application
+		//
 		//gosec:disable G301
 		if err := os.MkdirAll(logDir, 0o755); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 
 		// Clean the file path to prevent path traversal
 		cleanFile := filepath.Clean(cfg.File)
 		if filepath.IsAbs(cleanFile) || filepath.Dir(cleanFile) != "." {
-			return nil, nil, os.ErrInvalid
+			return nil, os.ErrInvalid
 		}
 
 		logPath := filepath.Join(logDir, cleanFile)
 		//gosec:disable G304 // Path is validated above
 		file, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		writer = io.MultiWriter(os.Stdout, file)
+
+		fileWriter := zerolog.ConsoleWriter{
+			Out:        file,
+			TimeFormat: time.RFC3339,
+			NoColor:    true,
+		}
+		writers = append(writers, fileWriter)
 	}
 
-	// Create a LevelVar for dynamic level changes
-	levelVar := &slog.LevelVar{}
-	levelVar.Set(level)
+	// Create multi-writer
+	var writer io.Writer
+	if len(writers) == 1 {
+		writer = writers[0]
+	} else {
+		writer = zerolog.MultiLevelWriter(writers...)
+	}
 
-	handler := slog.NewTextHandler(writer, &slog.HandlerOptions{
-		AddSource: false,
-		Level:     levelVar,
-	})
+	// Create logger
+	zl := zerolog.New(writer).Level(level).With().Timestamp().Caller().Logger()
+	logger := &Logger{Logger: &zl}
 
-	logger := slog.New(handler)
-	return logger, levelVar, nil
+	return logger, nil
 }
 
-// InitGlobalLogger initializes the global logger
-func InitGlobalLogger(cfg config.LogConfig) error {
-	logger, levelVar, err := NewLogger(cfg)
-	if err != nil {
-		return err
-	}
-	LoggerInstance = logger
-	logLevel = levelVar
-	LoggerInstance.Info("Logger initialized")
-	return nil
-}
-
-// SetGlobalLogLevel dynamically sets the log level
-func SetGlobalLogLevel(levelStr string) {
-	if LoggerInstance == nil || logLevel == nil {
-		return
-	}
-	var lvl slog.Level
+// SetLevel dynamically sets the log level
+func (l *Logger) SetLevel(levelStr string) {
+	var level zerolog.Level
 	switch levelStr {
 	case "debug":
-		lvl = slog.LevelDebug
+		level = zerolog.DebugLevel
 	case "info":
-		lvl = slog.LevelInfo
+		level = zerolog.InfoLevel
 	case "warn":
-		lvl = slog.LevelWarn
+		level = zerolog.WarnLevel
 	case "error":
-		lvl = slog.LevelError
+		level = zerolog.ErrorLevel
 	default:
-		lvl = slog.LevelInfo
+		level = zerolog.InfoLevel
 	}
-	logLevel.Set(lvl)
-	LoggerInstance.Info("Log level set to: " + levelStr)
+	// Create a new logger with the updated level
+	newLogger := l.Logger.Level(level)
+	l.Logger = &newLogger
 }

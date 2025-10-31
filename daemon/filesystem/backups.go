@@ -22,7 +22,7 @@ func validatePath(path string) error {
 }
 
 // BackupFile creates a backup of the specified file
-func BackupFile(sourcePath string) (string, error) {
+func BackupFile(logger *logging.Logger, sourcePath string) (string, error) {
 	if BackupDir == "" {
 		return "", fmt.Errorf("backup directory not initialized, call Init() first")
 	}
@@ -33,12 +33,15 @@ func BackupFile(sourcePath string) (string, error) {
 	backupFileName := fmt.Sprintf("%s_%s", timestamp, sourceFileName)
 	backupPath := filepath.Join(BackupDir, backupFileName)
 
-	logging.LoggerInstance.Info("Creating backup of: " + sourcePath)
-	logging.LoggerInstance.Debug("Backup destination: " + backupPath)
+	if logger != nil {
+		logger.Info().Str("source", sourcePath).Str("destination", backupPath).Msg("Creating backup")
+	}
 
 	// Validate paths to prevent path traversal
 	if err := validatePath(sourcePath); err != nil {
-		logging.LoggerInstance.Error("Invalid source path: " + err.Error())
+		if logger != nil {
+			logger.Error().Err(err).Str("source", sourcePath).Msg("Invalid source path")
+		}
 		return "", err
 	}
 
@@ -46,7 +49,9 @@ func BackupFile(sourcePath string) (string, error) {
 	//gosec:disable G304 // Path is validated above
 	srcFile, err := os.Open(sourcePath)
 	if err != nil {
-		logging.LoggerInstance.Error("Failed to open source file: " + err.Error())
+		if logger != nil {
+			logger.Error().Err(err).Str("source", sourcePath).Msg("Failed to open source file")
+		}
 		return "", err
 	}
 	defer srcFile.Close()
@@ -55,7 +60,9 @@ func BackupFile(sourcePath string) (string, error) {
 	//gosec:disable G304 // Path is constructed safely
 	backupFile, err := os.Create(backupPath)
 	if err != nil {
-		logging.LoggerInstance.Error("Failed to create backup file: " + err.Error())
+		if logger != nil {
+			logger.Error().Err(err).Str("destination", backupPath).Msg("Failed to create backup file")
+		}
 		return "", err
 	}
 	defer backupFile.Close()
@@ -63,16 +70,20 @@ func BackupFile(sourcePath string) (string, error) {
 	// Copy contents
 	_, err = io.Copy(backupFile, srcFile)
 	if err != nil {
-		logging.LoggerInstance.Error("Failed to copy file contents: " + err.Error())
+		if logger != nil {
+			logger.Error().Err(err).Msg("Failed to copy file contents")
+		}
 		return "", err
 	}
 
-	logging.LoggerInstance.Info("Backup created successfully: " + backupPath)
+	if logger != nil {
+		logger.Info().Str("backup", backupPath).Msg("Backup created successfully")
+	}
 	return backupPath, nil
 }
 
 // BackupDirectory creates a backup of an entire directory
-func BackupDirectory(sourcePath string) (string, error) {
+func BackupDirectory(logger *logging.Logger, sourcePath string) (string, error) {
 	if BackupDir == "" {
 		return "", fmt.Errorf("backup directory not initialized, call Init() first")
 	}
@@ -82,14 +93,17 @@ func BackupDirectory(sourcePath string) (string, error) {
 	backupDirName := fmt.Sprintf("%s_%s", timestamp, sourceName)
 	backupPath := filepath.Join(BackupDir, backupDirName)
 
-	logging.LoggerInstance.Info("Creating directory backup of: " + sourcePath)
-	logging.LoggerInstance.Debug("Backup destination: " + backupPath)
+	if logger != nil {
+		logger.Info().Str("source", sourcePath).Str("destination", backupPath).Msg("Creating directory backup")
+	}
 
 	// Create backup directory
 	// Directory permissions are acceptable for this application
 	//gosec:disable G301
 	if err := os.MkdirAll(backupPath, 0755); err != nil {
-		logging.LoggerInstance.Error("Failed to create backup directory: " + err.Error())
+		if logger != nil {
+			logger.Error().Err(err).Str("destination", backupPath).Msg("Failed to create backup directory")
+		}
 		return "", err
 	}
 
@@ -133,15 +147,21 @@ func BackupDirectory(sourcePath string) (string, error) {
 	wg.Wait()
 
 	if err != nil {
-		logging.LoggerInstance.Error("Failed to backup directory: " + err.Error())
+		if logger != nil {
+			logger.Error().Err(err).Msg("Failed to backup directory")
+		}
 		return "", err
 	}
 	if walkErr != nil {
-		logging.LoggerInstance.Error("Failed to backup directory: " + walkErr.Error())
+		if logger != nil {
+			logger.Error().Err(walkErr).Msg("Failed to backup directory")
+		}
 		return "", walkErr
 	}
 
-	logging.LoggerInstance.Info("Directory backup created successfully: " + backupPath)
+	if logger != nil {
+		logger.Info().Str("backup", backupPath).Msg("Directory backup created successfully")
+	}
 	return backupPath, nil
 }
 
@@ -187,16 +207,20 @@ func copyFile(src, dst string) error {
 }
 
 // ListBackups returns a list of all backup files/directories
-func ListBackups() ([]string, error) {
+func ListBackups(logger *logging.Logger) ([]string, error) {
 	if BackupDir == "" {
 		return nil, fmt.Errorf("backup directory not initialized, call Init() first")
 	}
 
-	logging.LoggerInstance.Debug("Listing backups in: " + BackupDir)
+	if logger != nil {
+		logger.Debug().Str("directory", BackupDir).Msg("Listing backups")
+	}
 
 	files, err := filepath.Glob(filepath.Join(BackupDir, "*"))
 	if err != nil {
-		logging.LoggerInstance.Error("Failed to list backups: " + err.Error())
+		if logger != nil {
+			logger.Error().Err(err).Msg("Failed to list backups")
+		}
 		return nil, err
 	}
 
@@ -206,22 +230,28 @@ func ListBackups() ([]string, error) {
 		backups = append(backups, filepath.Base(file))
 	}
 
-	logging.LoggerInstance.Debug(fmt.Sprintf("Found %d backups", len(backups)))
+	if logger != nil {
+		logger.Debug().Int("count", len(backups)).Msg("Found backups")
+	}
 	return backups, nil
 }
 
 // CleanOldBackups removes backup files older than the specified number of days
-func CleanOldBackups(maxAgeDays int) error {
+func CleanOldBackups(logger *logging.Logger, maxAgeDays int) error {
 	if BackupDir == "" {
 		return fmt.Errorf("backup directory not initialized, call Init() first")
 	}
 
 	cutoffTime := time.Now().AddDate(0, 0, -maxAgeDays)
-	logging.LoggerInstance.Info(fmt.Sprintf("Cleaning backups older than %d days (before %s)", maxAgeDays, cutoffTime.Format("2006-01-02")))
+	if logger != nil {
+		logger.Info().Int("maxAgeDays", maxAgeDays).Str("cutoff", cutoffTime.Format("2006-01-02")).Msg("Cleaning old backups")
+	}
 
 	files, err := filepath.Glob(filepath.Join(BackupDir, "*"))
 	if err != nil {
-		logging.LoggerInstance.Error("Failed to list backup files: " + err.Error())
+		if logger != nil {
+			logger.Error().Err(err).Msg("Failed to list backup files")
+		}
 		return err
 	}
 
@@ -229,20 +259,28 @@ func CleanOldBackups(maxAgeDays int) error {
 	for _, file := range files {
 		info, err := os.Stat(file)
 		if err != nil {
-			logging.LoggerInstance.Warn("Failed to get file info for: " + file + " - " + err.Error())
+			if logger != nil {
+				logger.Warn().Str("file", file).Err(err).Msg("Failed to get file info")
+			}
 			continue
 		}
 
 		if info.ModTime().Before(cutoffTime) {
 			if err := os.RemoveAll(file); err != nil {
-				logging.LoggerInstance.Error("Failed to remove old backup: " + file + " - " + err.Error())
+				if logger != nil {
+					logger.Error().Str("file", file).Err(err).Msg("Failed to remove old backup")
+				}
 				return err
 			}
-			logging.LoggerInstance.Debug("Removed old backup: " + file)
+			if logger != nil {
+				logger.Debug().Str("file", file).Msg("Removed old backup")
+			}
 			removedCount++
 		}
 	}
 
-	logging.LoggerInstance.Info(fmt.Sprintf("Cleaned %d old backup(s)", removedCount))
+	if logger != nil {
+		logger.Info().Int("removed", removedCount).Msg("Cleaned old backups")
+	}
 	return nil
 }

@@ -9,7 +9,7 @@ import (
 func Main() {
 	cmd := &cobra.Command{
 		Use:   "remora",
-		Short: "Remora - Container build tool for Minecraft modpacks",
+		Short: "Remora - Container build tool for Minecraft modpacks (v1.0.0)",
 		Long: `Remora is a CLI tool for building and managing container images from Minecraft modpack manifests.
 
 Remora simplifies the process of containerizing Minecraft modpacks by:

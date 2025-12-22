@@ -6,10 +6,21 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// InitMain initializes and runs the Remora CLI with version information
+func InitMain(version, commit, date string) {
+	SetVersionInfo(version, commit, date)
+	Main()
+}
+
+func getVersionString() string {
+	return versionInfo.Version
+}
+
 func Main() {
 	cmd := &cobra.Command{
-		Use:   "remora",
-		Short: "Remora - Container build tool for Minecraft modpacks (v1.0.0)",
+		Use:     "remora",
+		Version: getVersionString(),
+		Short:   "Remora - Container build tool for Minecraft modpacks",
 		Long: `Remora is a CLI tool for building and managing container images from Minecraft modpack manifests.
 
 Remora simplifies the process of containerizing Minecraft modpacks by:
@@ -28,6 +39,7 @@ Common workflows:
   remora fetch                          # Interactive provider selection
   remora build                          # Build and push server image
   remora list images                    # List built images
+  remora version                        # Show version information
 
 Server Pack Resolution:
   Remora can fetch metadata from various mod platforms to resolve server packs:
@@ -47,6 +59,7 @@ For more information about each command, use:
 	cmd.AddCommand(createListCommand())
 	cmd.AddCommand(createFetchCommand())
 	cmd.AddCommand(initDaemonCmd())
+	cmd.AddCommand(createVersionCommand())
 
 	if err := cmd.Execute(); err != nil {
 		os.Exit(1)

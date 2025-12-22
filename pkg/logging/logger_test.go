@@ -2,6 +2,7 @@ package logging
 
 import (
 	"os"
+	"runtime"
 	"testing"
 
 	"github.com/gopteran/remora/pkg/config"
@@ -44,8 +45,14 @@ func TestNewLogger_WithFile(t *testing.T) {
 	logger.Info().Msg("Test log message")
 
 	// Check if file was created and contains the message
-	// On Windows, logs go to C:\ProgramData\remora\logs
-	expectedPath := `C:\ProgramData\remora\logs\test.log`
+	// Determine expected path based on OS
+	var expectedPath string
+	if runtime.GOOS == "windows" {
+		expectedPath = `C:\ProgramData\remora\logs\test.log`
+	} else {
+		expectedPath = "/var/log/remora/test.log"
+	}
+	
 	content, err := os.ReadFile(expectedPath)
 	require.NoError(t, err)
 	assert.Contains(t, string(content), "Test log message")

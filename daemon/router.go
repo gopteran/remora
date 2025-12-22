@@ -7,12 +7,34 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/gopteran/remora/pkg/config"
 	"github.com/gopteran/remora/pkg/logging"
 	"github.com/gopteran/remora/pkg/models"
+	"github.com/gopteran/remora/pki"
 )
+
+// Global daemon manager instance for HTTP handlers
+var (
+	globalDaemonManager *DaemonManager
+	managerMutex        sync.RWMutex
+)
+
+// SetGlobalDaemonManager sets the global daemon manager instance
+func SetGlobalDaemonManager(dm *DaemonManager) {
+	managerMutex.Lock()
+	defer managerMutex.Unlock()
+	globalDaemonManager = dm
+}
+
+// GetGlobalDaemonManager gets the global daemon manager instance
+func GetGlobalDaemonManager() *DaemonManager {
+	managerMutex.RLock()
+	defer managerMutex.RUnlock()
+	return globalDaemonManager
+}
 
 // Response structures for API endpoints
 type APIResponse struct {
@@ -68,7 +90,7 @@ func writeSuccessResponse(logger *logging.Logger, w http.ResponseWriter, message
 	writeJSONResponse(logger, w, http.StatusOK, response)
 }
 
-func StartDaemonRouter(cfg *config.Config, logger *logging.Logger) {
+func StartDaemonRouter(cfg *config.Config, logger *logging.Logger, certsDir string) {
 	// Initialize daemon manager with dependencies
 	systemdNotifier := NewSystemdNotifier()
 	dm := NewDaemonManager(systemdNotifier, logger)
@@ -79,8 +101,21 @@ func StartDaemonRouter(cfg *config.Config, logger *logging.Logger) {
 		return
 	}
 
+	// Set the global daemon manager for HTTP handlers to use
+	SetGlobalDaemonManager(dm)
+
 	// Setup graceful shutdown
 	dm.SetupGracefulShutdown()
+
+	// Get or generate server certificate from provided certs directory
+	certManager := pki.NewCertificateManager(certsDir, logger)
+	certFile, keyFile, err := certManager.GetServerCertificate()
+	if err != nil {
+		if logger != nil {
+			logger.Fatal().Err(err).Msg("Failed to get server certificate")
+		}
+		return
+	}
 
 	mux := http.NewServeMux()
 
@@ -107,7 +142,7 @@ func StartDaemonRouter(cfg *config.Config, logger *logging.Logger) {
 	if logger != nil {
 		logger.Info().Msg("Starting HTTPS server on :8443")
 	}
-	if err := srv.ListenAndServeTLS("server.crt", "server.key"); err != nil {
+	if err := srv.ListenAndServeTLS(certFile, keyFile); err != nil {
 		if logger != nil {
 			logger.Fatal().Err(err).Msg("Failed to start HTTPS server")
 		}
@@ -163,7 +198,12 @@ func handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	runtime := "docker" // Default to docker for now
-	dm := GetDaemonManager()
+	dm := GetGlobalDaemonManager()
+	if dm == nil {
+		writeErrorResponse(nil, w, http.StatusInternalServerError, "Daemon manager not initialized", nil)
+		return
+	}
+	
 	uptime := dm.GetUptime()
 
 	status := StatusResponse{
@@ -228,7 +268,11 @@ func handleStop(w http.ResponseWriter, r *http.Request) {
 	containerName := r.URL.Query().Get("container")
 	if containerName == "" {
 		// Stop daemon
-		dm := GetDaemonManager()
+		dm := GetGlobalDaemonManager()
+		if dm == nil {
+			writeErrorResponse(nil, w, http.StatusInternalServerError, "Daemon manager not initialized", nil)
+			return
+		}
 		if err := dm.Stop(); err != nil {
 			writeErrorResponse(nil, w, http.StatusInternalServerError, "Failed to stop daemon", err)
 			return

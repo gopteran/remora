@@ -10,17 +10,19 @@ import (
 	"time"
 
 	"github.com/gopteran/remora/pkg/logging"
+	"github.com/gopteran/remora/pki"
 )
 
 // DaemonManager manages the daemon lifecycle
 type DaemonManager struct {
-	isRunning       bool
-	startTime       time.Time
-	mutex           sync.RWMutex
-	ctx             context.Context
-	cancel          context.CancelFunc
-	systemdNotifier SystemdNotifierInterface
-	logger          *logging.Logger
+	isRunning          bool
+	startTime          time.Time
+	mutex              sync.RWMutex
+	ctx                context.Context
+	cancel             context.CancelFunc
+	systemdNotifier    SystemdNotifierInterface
+	logger             *logging.Logger
+	certificateWatcher *pki.CertificateWatcher
 }
 
 var daemonManager *DaemonManager
@@ -104,6 +106,15 @@ func (dm *DaemonManager) Stop() error {
 
 	if !dm.isRunning {
 		return fmt.Errorf("daemon is not running")
+	}
+
+	// Stop certificate watcher if it's running
+	if dm.certificateWatcher != nil {
+		if err := dm.certificateWatcher.Stop(); err != nil {
+			if dm.logger != nil {
+				dm.logger.Warn().Err(err).Msg("Failed to stop certificate watcher")
+			}
+		}
 	}
 
 	// Notify systemd that we're stopping
@@ -208,6 +219,24 @@ func (dm *DaemonManager) SetupGracefulShutdown() {
 		time.Sleep(2 * time.Second)
 		os.Exit(0)
 	}()
+}
+
+// SetCertificateWatcher sets the certificate watcher for automatic cert reloading
+func (dm *DaemonManager) SetCertificateWatcher(cw *pki.CertificateWatcher) {
+	dm.mutex.Lock()
+	defer dm.mutex.Unlock()
+	dm.certificateWatcher = cw
+}
+
+// StopCertificateWatcher stops the certificate watcher when daemon shuts down
+func (dm *DaemonManager) StopCertificateWatcher() error {
+	dm.mutex.RLock()
+	defer dm.mutex.RUnlock()
+
+	if dm.certificateWatcher != nil {
+		return dm.certificateWatcher.Stop()
+	}
+	return nil
 }
 
 // Check if the daemon is running

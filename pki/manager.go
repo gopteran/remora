@@ -1,4 +1,5 @@
 package pki
+
 import (
 	"crypto/rand"
 	"crypto/rsa"
@@ -91,7 +92,7 @@ func (cm *CertificateManager) GenerateSelfSignedCert(commonName string, validity
 	}
 
 	// Ensure directory exists
-	if err := os.MkdirAll(cm.workDir, 0o755); err != nil {
+	if err := os.MkdirAll(cm.workDir, 0o750); err != nil {
 		return "", "", fmt.Errorf("failed to create work directory: %w", err)
 	}
 

@@ -52,7 +52,7 @@ func TestNewLogger_WithFile(t *testing.T) {
 	} else {
 		expectedPath = "/var/log/remora/test.log"
 	}
-	
+
 	content, err := os.ReadFile(expectedPath)
 	require.NoError(t, err)
 	assert.Contains(t, string(content), "Test log message")

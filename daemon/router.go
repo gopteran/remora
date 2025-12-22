@@ -2,14 +2,18 @@ package daemon
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/ioutil"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/gopteran/remora/api"
 	"github.com/gopteran/remora/pkg/config"
 	"github.com/gopteran/remora/pkg/logging"
 	"github.com/gopteran/remora/pkg/models"
@@ -18,8 +22,9 @@ import (
 
 // Global daemon manager instance for HTTP handlers
 var (
-	globalDaemonManager *DaemonManager
-	managerMutex        sync.RWMutex
+	globalDaemonManager        *DaemonManager
+	globalCertificateValidator *pki.CertificateValidator
+	managerMutex               sync.RWMutex
 )
 
 // SetGlobalDaemonManager sets the global daemon manager instance
@@ -36,58 +41,18 @@ func GetGlobalDaemonManager() *DaemonManager {
 	return globalDaemonManager
 }
 
-// Response structures for API endpoints
-type APIResponse struct {
-	Success bool        `json:"success"`
-	Message string      `json:"message"`
-	Data    interface{} `json:"data,omitempty"`
-	Error   string      `json:"error,omitempty"`
+// SetGlobalCertificateValidator sets the global certificate validator instance
+func SetGlobalCertificateValidator(cv *pki.CertificateValidator) {
+	managerMutex.Lock()
+	defer managerMutex.Unlock()
+	globalCertificateValidator = cv
 }
 
-type StatusResponse struct {
-	Runtime   string    `json:"runtime"`
-	Uptime    string    `json:"uptime"`
-	Version   string    `json:"version"`
-	Timestamp time.Time `json:"timestamp"`
-	IsHealthy bool      `json:"isHealthy"`
-}
-
-type BuildResponse struct {
-	BuildID   string `json:"buildId"`
-	Status    string `json:"status"`
-	ImageName string `json:"imageName,omitempty"`
-	Logs      string `json:"logs,omitempty"`
-}
-
-// Helper functions for JSON responses
-func writeJSONResponse(logger *logging.Logger, w http.ResponseWriter, statusCode int, response APIResponse) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(statusCode)
-	if err := json.NewEncoder(w).Encode(response); err != nil {
-		if logger != nil {
-			logger.Error().Err(err).Msg("Error encoding JSON response")
-		}
-	}
-}
-
-func writeErrorResponse(logger *logging.Logger, w http.ResponseWriter, statusCode int, message string, err error) {
-	response := APIResponse{
-		Success: false,
-		Message: message,
-	}
-	if err != nil {
-		response.Error = err.Error()
-	}
-	writeJSONResponse(logger, w, statusCode, response)
-}
-
-func writeSuccessResponse(logger *logging.Logger, w http.ResponseWriter, message string, data interface{}) {
-	response := APIResponse{
-		Success: true,
-		Message: message,
-		Data:    data,
-	}
-	writeJSONResponse(logger, w, http.StatusOK, response)
+// GetGlobalCertificateValidator gets the global certificate validator instance
+func GetGlobalCertificateValidator() *pki.CertificateValidator {
+	managerMutex.RLock()
+	defer managerMutex.RUnlock()
+	return globalCertificateValidator
 }
 
 func StartDaemonRouter(cfg *config.Config, logger *logging.Logger, certsDir string) {
@@ -107,6 +72,17 @@ func StartDaemonRouter(cfg *config.Config, logger *logging.Logger, certsDir stri
 	// Setup graceful shutdown
 	dm.SetupGracefulShutdown()
 
+	// Initialize certificate validator for mTLS
+	certValidator := pki.NewCertificateValidator(certsDir, logger)
+	SetGlobalCertificateValidator(certValidator)
+
+	// Load trusted client certificates
+	if err := certValidator.LoadClientCertificates(); err != nil {
+		if logger != nil {
+			logger.Warn().Err(err).Msg("Failed to load client certificates (service will run without client authentication initially)")
+		}
+	}
+
 	// Get or generate server certificate from provided certs directory
 	certManager := pki.NewCertificateManager(certsDir, logger)
 	certFile, keyFile, err := certManager.GetServerCertificate()
@@ -117,31 +93,134 @@ func StartDaemonRouter(cfg *config.Config, logger *logging.Logger, certsDir stri
 		return
 	}
 
+	// Load server certificates and key
+	serverCert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		if logger != nil {
+			logger.Fatal().Err(err).Msg("Failed to load server certificates")
+		}
+		return
+	}
+
+	// Load CA certificate pool for client certificate validation
+	// In mTLS, we'll validate that client certs are self-signed or from our trusted store
+	clientCAs := x509.NewCertPool()
+
+	// Try to load client CA certificates if available
+	clientCAPath := filepath.Join(certsDir, "ca.crt")
+	if caData, err := ioutil.ReadFile(clientCAPath); err == nil {
+		if !clientCAs.AppendCertsFromPEM(caData) {
+			if logger != nil {
+				logger.Warn().Msg("Failed to parse CA certificate for client validation")
+			}
+		}
+	}
+
+	// TLS configuration with mutual TLS enabled
+	tlsConfig := &tls.Config{
+		Certificates: []tls.Certificate{serverCert},
+		MinVersion:   tls.VersionTLS13,
+		MaxVersion:   tls.VersionTLS13,
+
+		// Request client certificates (optional at handshake, enforced per-endpoint via middleware)
+		// This allows /health endpoint to be public while protecting other endpoints
+		ClientAuth: tls.RequestClientCert,
+		ClientCAs:  clientCAs,
+
+		// Strong cipher suites only
+		CipherSuites: []uint16{
+			tls.TLS_AES_256_GCM_SHA384,
+			tls.TLS_CHACHA20_POLY1305_SHA256,
+			tls.TLS_AES_128_GCM_SHA256,
+		},
+
+		// Security enhancements
+		PreferServerCipherSuites: true,
+		CurvePreferences: []tls.CurveID{
+			tls.CurveP256,
+			tls.X25519,
+		},
+	}
+
+	// Initialize certificate watcher for hot-reloading
+	certWatcher := pki.NewCertificateWatcher(certsDir, certValidator, logger)
+	certWatcher.SetTLSConfig(tlsConfig)
+	if err := certWatcher.Start(); err != nil {
+		if logger != nil {
+			logger.Warn().Err(err).Msg("Failed to start certificate watcher")
+		}
+	}
+	dm.SetCertificateWatcher(certWatcher)
+
 	mux := http.NewServeMux()
 
-	// Register endpoint handlers with middleware
-	mux.HandleFunc("/build", chainMiddleware(handleBuild, loggingMiddleware, corsMiddleware, timeoutMiddleware(30*time.Second)))
-	mux.HandleFunc("/status", chainMiddleware(handleStatus, loggingMiddleware, corsMiddleware))
-	mux.HandleFunc("/logs", chainMiddleware(handleLogs, loggingMiddleware, corsMiddleware))
-	mux.HandleFunc("/stop", chainMiddleware(handleStop, loggingMiddleware, corsMiddleware))
-	mux.HandleFunc("/restart", chainMiddleware(handleRestart, loggingMiddleware, corsMiddleware))
-	mux.HandleFunc("/health", chainMiddleware(handleHealth, loggingMiddleware, corsMiddleware))
-	mux.HandleFunc("/containers", chainMiddleware(handleContainers, loggingMiddleware, corsMiddleware, timeoutMiddleware(30*time.Second)))
+	// Register endpoint handlers with middleware chain including certificate validation
+	// All endpoints now require valid client certificate
+	mux.HandleFunc("/build", chainMiddleware(
+		handleBuild,
+		api.CertificationMiddleware(certValidator, logger),
+		loggingMiddleware,
+		corsMiddleware,
+		timeoutMiddleware(30*time.Second),
+	))
+
+	mux.HandleFunc("/status", chainMiddleware(
+		handleStatus,
+		api.CertificationMiddleware(certValidator, logger),
+		loggingMiddleware,
+		corsMiddleware,
+	))
+
+	mux.HandleFunc("/logs", chainMiddleware(
+		handleLogs,
+		api.CertificationMiddleware(certValidator, logger),
+		loggingMiddleware,
+		corsMiddleware,
+	))
+
+	mux.HandleFunc("/stop", chainMiddleware(
+		handleStop,
+		api.CertificationMiddleware(certValidator, logger),
+		loggingMiddleware,
+		corsMiddleware,
+	))
+
+	mux.HandleFunc("/restart", chainMiddleware(
+		handleRestart,
+		api.CertificationMiddleware(certValidator, logger),
+		loggingMiddleware,
+		corsMiddleware,
+	))
+
+	mux.HandleFunc("/health", chainMiddleware(
+		handleHealth,
+		loggingMiddleware,
+		corsMiddleware,
+	))
+
+	mux.HandleFunc("/containers", chainMiddleware(
+		handleContainers,
+		api.CertificationMiddleware(certValidator, logger),
+		loggingMiddleware,
+		corsMiddleware,
+		timeoutMiddleware(30*time.Second),
+	))
 
 	srv := &http.Server{
-		Addr:    ":8443",
-		Handler: mux,
-		TLSConfig: &tls.Config{
-			MinVersion: tls.VersionTLS13,
-		},
+		Addr:         ":8443",
+		Handler:      mux,
+		TLSConfig:    tlsConfig,
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  120 * time.Second,
 	}
 
 	if logger != nil {
-		logger.Info().Msg("Starting HTTPS server on :8443")
+		logger.Info().Msg("Starting HTTPS server with mTLS on :8443")
+		logger.Info().Msg("Client certificates required for all endpoints except /health")
+		logger.Info().Msg("Certificate watcher enabled for automatic reloading")
 	}
+
 	if err := srv.ListenAndServeTLS(certFile, keyFile); err != nil {
 		if logger != nil {
 			logger.Fatal().Err(err).Msg("Failed to start HTTPS server")
@@ -152,26 +231,38 @@ func StartDaemonRouter(cfg *config.Config, logger *logging.Logger, certsDir stri
 // handleBuild processes container build requests
 func handleBuild(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		api.WriteErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
-	body, err := io.ReadAll(r.Body)
+	dm := GetGlobalDaemonManager()
+	logger := dm.logger
+
+	// Log client certificate information
+	if logger != nil && r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
+		clientCert := r.TLS.PeerCertificates[0]
+		logger.Info().
+			Str("client_subject", clientCert.Subject.String()).
+			Str("endpoint", "/build").
+			Msg("Authenticated build request received")
+	}
+
+	body, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		writeErrorResponse(nil, w, http.StatusBadRequest, "Failed to read request body", err)
+		api.WriteErrorResponse(nil, w, http.StatusBadRequest, "Failed to read request body", err)
 		return
 	}
 	defer r.Body.Close()
 
 	var buildOptions models.BuildOptions
 	if err := json.Unmarshal(body, &buildOptions); err != nil {
-		writeErrorResponse(nil, w, http.StatusBadRequest, "Invalid JSON in request body", err)
+		api.WriteErrorResponse(nil, w, http.StatusBadRequest, "Invalid JSON in request body", err)
 		return
 	}
 
 	// Validate build options
 	if buildOptions.Dockerfile == "" {
-		writeErrorResponse(nil, w, http.StatusBadRequest, "Dockerfile path is required", nil)
+		api.WriteErrorResponse(nil, w, http.StatusBadRequest, "Dockerfile path is required", nil)
 		return
 	}
 
@@ -180,33 +271,33 @@ func handleBuild(w http.ResponseWriter, r *http.Request) {
 
 	// Here you would integrate with your container runtime
 	// For now, we'll simulate the build process
-	buildResponse := BuildResponse{
+	buildResponse := api.BuildResponse{
 		BuildID:   buildID,
 		Status:    "started",
 		ImageName: fmt.Sprintf("%s:latest", buildOptions.Tags[0]),
 		Logs:      "Build process initiated...",
 	}
 
-	writeSuccessResponse(nil, w, "Build started successfully", buildResponse)
+	api.WriteSuccessResponse(nil, w, "Build started successfully", buildResponse)
 }
 
 // handleStatus returns the current daemon status
 func handleStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		api.WriteErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
 	runtime := "docker" // Default to docker for now
 	dm := GetGlobalDaemonManager()
 	if dm == nil {
-		writeErrorResponse(nil, w, http.StatusInternalServerError, "Daemon manager not initialized", nil)
+		api.WriteErrorResponse(nil, w, http.StatusInternalServerError, "Daemon manager not initialized", nil)
 		return
 	}
-	
+
 	uptime := dm.GetUptime()
 
-	status := StatusResponse{
+	status := api.StatusResponse{
 		Runtime:   runtime,
 		Uptime:    formatDuration(uptime),
 		Version:   "1.0.0", // Get from version package
@@ -214,7 +305,7 @@ func handleStatus(w http.ResponseWriter, r *http.Request) {
 		IsHealthy: dm.IsRunning(),
 	}
 
-	writeSuccessResponse(nil, w, "Daemon status retrieved", status)
+	api.WriteSuccessResponse(nil, w, "Daemon status retrieved", status)
 }
 
 // formatDuration formats a duration into a human-readable string
@@ -228,7 +319,7 @@ func formatDuration(d time.Duration) string {
 // handleLogs returns container or daemon logs
 func handleLogs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		api.WriteErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
@@ -251,7 +342,7 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 		logs = fmt.Sprintf("Daemon logs (last %d lines)\n[INFO] Daemon started successfully\n[INFO] Runtime configured: docker\n[DEBUG] Listening on port 8443", tail)
 	}
 
-	writeSuccessResponse(nil, w, "Logs retrieved successfully", map[string]interface{}{
+	api.WriteSuccessResponse(nil, w, "Logs retrieved successfully", map[string]interface{}{
 		"container": containerName,
 		"tailLines": tail,
 		"logs":      logs,
@@ -261,7 +352,7 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 // handleStop stops a container or the daemon
 func handleStop(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		api.WriteErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
@@ -270,15 +361,15 @@ func handleStop(w http.ResponseWriter, r *http.Request) {
 		// Stop daemon
 		dm := GetGlobalDaemonManager()
 		if dm == nil {
-			writeErrorResponse(nil, w, http.StatusInternalServerError, "Daemon manager not initialized", nil)
+			api.WriteErrorResponse(nil, w, http.StatusInternalServerError, "Daemon manager not initialized", nil)
 			return
 		}
 		if err := dm.Stop(); err != nil {
-			writeErrorResponse(nil, w, http.StatusInternalServerError, "Failed to stop daemon", err)
+			api.WriteErrorResponse(nil, w, http.StatusInternalServerError, "Failed to stop daemon", err)
 			return
 		}
 
-		writeSuccessResponse(nil, w, "Daemon stop initiated", map[string]string{
+		api.WriteSuccessResponse(nil, w, "Daemon stop initiated", map[string]string{
 			"action": "daemon_stop",
 			"status": "stopping",
 		})
@@ -286,7 +377,7 @@ func handleStop(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Stop specific container
-	writeSuccessResponse(nil, w, "Container stop initiated", map[string]string{
+	api.WriteSuccessResponse(nil, w, "Container stop initiated", map[string]string{
 		"container": containerName,
 		"action":    "container_stop",
 		"status":    "stopping",
@@ -296,20 +387,20 @@ func handleStop(w http.ResponseWriter, r *http.Request) {
 // handleRestart restarts a container or the daemon
 func handleRestart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		api.WriteErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
 	containerName := r.URL.Query().Get("container")
 	if containerName == "" {
-		writeSuccessResponse(nil, w, "Daemon restart initiated", map[string]string{
+		api.WriteSuccessResponse(nil, w, "Daemon restart initiated", map[string]string{
 			"action": "daemon_restart",
 			"status": "restarting",
 		})
 		return
 	}
 
-	writeSuccessResponse(nil, w, "Container restart initiated", map[string]string{
+	api.WriteSuccessResponse(nil, w, "Container restart initiated", map[string]string{
 		"container": containerName,
 		"action":    "container_restart",
 		"status":    "restarting",
@@ -319,14 +410,14 @@ func handleRestart(w http.ResponseWriter, r *http.Request) {
 // handleHealth provides a simple health check endpoint
 func handleHealth(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		api.WriteErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 		return
 	}
 
 	dm := GetDaemonManager()
 	uptime := dm.GetUptime()
 
-	writeSuccessResponse(nil, w, "Daemon is healthy", map[string]interface{}{
+	api.WriteSuccessResponse(nil, w, "Daemon is healthy", map[string]interface{}{
 		"status":    "healthy",
 		"timestamp": time.Now(),
 		"uptime":    formatDuration(uptime),
@@ -348,32 +439,32 @@ func handleContainers(w http.ResponseWriter, r *http.Request) {
 				Network: "bridge",
 			},
 		}
-		writeSuccessResponse(nil, w, "Containers retrieved", containers)
+		api.WriteSuccessResponse(nil, w, "Containers retrieved", containers)
 
 	case http.MethodPost:
 		// Create container
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
-			writeErrorResponse(nil, w, http.StatusBadRequest, "Failed to read request body", err)
+			api.WriteErrorResponse(nil, w, http.StatusBadRequest, "Failed to read request body", err)
 			return
 		}
 		defer r.Body.Close()
 
 		var container models.Container
 		if err := json.Unmarshal(body, &container); err != nil {
-			writeErrorResponse(nil, w, http.StatusBadRequest, "Invalid JSON in request body", err)
+			api.WriteErrorResponse(nil, w, http.StatusBadRequest, "Invalid JSON in request body", err)
 			return
 		}
 
 		// Validate container configuration
 		if container.Name == "" || container.Image == "" {
-			writeErrorResponse(nil, w, http.StatusBadRequest, "Container name and image are required", nil)
+			api.WriteErrorResponse(nil, w, http.StatusBadRequest, "Container name and image are required", nil)
 			return
 		}
 
-		writeSuccessResponse(nil, w, "Container created successfully", container)
+		api.WriteSuccessResponse(nil, w, "Container created successfully", container)
 
 	default:
-		writeErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
+		api.WriteErrorResponse(nil, w, http.StatusMethodNotAllowed, "Method not allowed", nil)
 	}
 }

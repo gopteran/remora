@@ -33,3 +33,4 @@ go.work.sum
 
 # Distribution directory
 /dist
+*.md

@@ -1,7 +1,9 @@
 package remora
 
 import (
+	"crypto/tls"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"syscall"
@@ -170,4 +172,5 @@ func daemonRestartCmd() *cobra.Command {
 func findDaemonPIDs() ([]int, error) {
 	// Simple implementation - in production, you might use /proc
 	// For now, return empty as we rely on HTTP API
-	return []int{}, nil}
+	return []int{}, nil
+}

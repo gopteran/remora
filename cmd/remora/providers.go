@@ -1,6 +1,7 @@
 package remora
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 
@@ -63,7 +64,7 @@ func (p *CurseForgeProvider) FetchMetadata(args []string) (*models.PlatformMetad
 	fileID, _ := strconv.Atoi(args[1])
 
 	// Fetch file information
-	fileInfo, err := p.client.GetFile(modID, fileID)
+	fileInfo, err := p.client.GetFile(context.Background(), modID, fileID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch file information: %w", err)
 	}

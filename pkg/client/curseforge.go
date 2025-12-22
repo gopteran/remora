@@ -1,18 +1,18 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"time"
+
+	apperrors "github.com/gopteran/remora/pkg/errors"
+	"github.com/gopteran/remora/pkg/utils"
 )
 
 // CurseForgeClient handles interactions with the CurseForge API
 type CurseForgeClient struct {
-	apiKey  string
 	baseURL string
-	client  *http.Client
+	http    *utils.HTTPClient
 }
 
 // CurseForgeFileResponse represents the API response for file information
@@ -65,76 +65,59 @@ type CurseForgeModule struct {
 
 // NewCurseForgeClient creates a new CurseForge API client
 func NewCurseForgeClient(apiKey string) *CurseForgeClient {
+	config := utils.DefaultHTTPClientConfig()
+	config.APIKey = apiKey
+	config.APIKeyHeader = "x-api-key"
+
 	return &CurseForgeClient{
-		apiKey:  apiKey,
 		baseURL: "https://api.curseforge.com/v1",
-		client: &http.Client{
-			Timeout: 30 * time.Second,
-		},
+		http:    utils.NewHTTPClient(config),
 	}
 }
 
 // GetFile retrieves file information from CurseForge API
-func (c *CurseForgeClient) GetFile(modID, fileID int) (*CurseForgeFile, error) {
+func (c *CurseForgeClient) GetFile(ctx context.Context, modID, fileID int) (*CurseForgeFile, error) {
 	url := fmt.Sprintf("%s/mods/%d/files/%d", c.baseURL, modID, fileID)
 
-	req, err := http.NewRequest("GET", url, nil)
+	resp, err := c.http.Get(ctx, url)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, apperrors.Wrap(err, "failed to fetch CurseForge file")
 	}
 
-	// Add API key header
-	req.Header.Set("x-api-key", c.apiKey)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "Remora/1.0")
-
-	resp, err := c.client.Do(req)
+	body, err := c.http.ReadAndClose(resp)
 	if err != nil {
-		return nil, fmt.Errorf("failed to make request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+		return nil, err
 	}
 
 	var response CurseForgeFileResponse
-	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
+	if err := json.Unmarshal(body, &response); err != nil {
+		return nil, apperrors.Wrap(err, "failed to parse CurseForge response")
 	}
 
 	return &response.Data, nil
 }
 
 // DownloadFile downloads a file from the given URL
-func (c *CurseForgeClient) DownloadFile(url string) ([]byte, error) {
-	req, err := http.NewRequest("GET", url, nil)
+func (c *CurseForgeClient) DownloadFile(ctx context.Context, url string) ([]byte, error) {
+	resp, err := c.http.Get(ctx, url)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create download request: %w", err)
+		return nil, apperrors.Wrap(err, "failed to download file from CurseForge")
 	}
 
-	req.Header.Set("User-Agent", "Remora/1.0")
-
-	resp, err := c.client.Do(req)
+	data, err := c.http.ReadAndClose(resp)
 	if err != nil {
-		return nil, fmt.Errorf("failed to download file: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download failed with status %d", resp.StatusCode)
-	}
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read download data: %w", err)
+		return nil, err
 	}
 
 	return data, nil
 }
 
 // GetServerPack retrieves server pack information for a given file ID
-func (c *CurseForgeClient) GetServerPack(modID, serverPackFileID int) (*CurseForgeFile, error) {
-	return c.GetFile(modID, serverPackFileID)
+func (c *CurseForgeClient) GetServerPack(ctx context.Context, modID, serverPackFileID int) (*CurseForgeFile, error) {
+	return c.GetFile(ctx, modID, serverPackFileID)
+}
+
+// Close closes the HTTP client
+func (c *CurseForgeClient) Close() error {
+	return c.http.Close()
 }

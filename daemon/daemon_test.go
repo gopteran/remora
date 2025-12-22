@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"os"
-	"sync"
 	"testing"
 	"time"
 
@@ -12,16 +11,6 @@ import (
 )
 
 func TestGetDaemonManager_Singleton(t *testing.T) {
-	// Reset the singleton for testing
-	originalManager := daemonManager
-	originalOnce := once
-	once = sync.Once{}
-	daemonManager = nil
-	defer func() {
-		daemonManager = originalManager
-		once = originalOnce
-	}()
-
 	// Get first instance
 	dm1 := GetDaemonManager()
 	assert.NotNil(t, dm1)
@@ -29,6 +18,7 @@ func TestGetDaemonManager_Singleton(t *testing.T) {
 	// Get second instance - should be the same
 	dm2 := GetDaemonManager()
 	assert.Equal(t, dm1, dm2)
+	assert.Same(t, dm1, dm2)
 }
 
 func TestDaemonManager_StartStop(t *testing.T) {
@@ -112,32 +102,32 @@ func TestDaemonManager_UpdateStatus(t *testing.T) {
 }
 
 func TestIsDaemonRunning(t *testing.T) {
-	// Reset singleton
-	originalManager := daemonManager
-	originalOnce := once
-	once = sync.Once{}
-	daemonManager = nil
-	defer func() {
-		daemonManager = originalManager
-		once = originalOnce
-	}()
+	// Create a fresh daemon manager for testing
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	dm := &DaemonManager{
+		isRunning:       false,
+		ctx:             ctx,
+		cancel:          cancel,
+		systemdNotifier: &mockSystemdNotifier{},
+	}
 
 	// Initially not running
-	assert.False(t, IsDaemonRunning())
+	assert.False(t, dm.IsRunning())
 
-	// Get manager and start it
-	dm := GetDaemonManager()
-	dm.systemdNotifier = &mockSystemdNotifier{}
-	dm.Start()
+	err := dm.Start()
+	require.NoError(t, err)
 
 	// Should be running
-	assert.True(t, IsDaemonRunning())
+	assert.True(t, dm.IsRunning())
 
 	// Stop it
-	dm.Stop()
+	err = dm.Stop()
+	require.NoError(t, err)
 
 	// Should not be running
-	assert.False(t, IsDaemonRunning())
+	assert.False(t, dm.IsRunning())
 }
 
 func TestDaemonManager_StartWatchdog(t *testing.T) {

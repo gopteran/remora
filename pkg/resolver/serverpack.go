@@ -3,6 +3,7 @@ package resolver
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -70,14 +71,16 @@ func (r *ServerPackResolver) ResolveServerManifest(clientManifest *models.Minecr
 
 // fetchServerPackFromAPI fetches the server pack from CurseForge API
 func (r *ServerPackResolver) fetchServerPackFromAPI(clientManifest *models.MinecraftManifest) (*models.MinecraftManifest, error) {
+	ctx := context.Background()
+
 	// Get server pack file info
-	serverFile, err := r.curseForgeClient.GetServerPack(clientManifest.ModID, clientManifest.ServerPackFileID)
+	serverFile, err := r.curseForgeClient.GetServerPack(ctx, clientManifest.ModID, clientManifest.ServerPackFileID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get server pack info: %w", err)
 	}
 
 	// Download the server pack
-	serverPackData, err := r.curseForgeClient.DownloadFile(serverFile.DownloadURL)
+	serverPackData, err := r.curseForgeClient.DownloadFile(ctx, serverFile.DownloadURL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to download server pack: %w", err)
 	}

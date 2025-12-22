@@ -1,6 +1,8 @@
 package remora
 
 import (
+	"os"
+
 	"github.com/spf13/cobra"
 )
 
@@ -47,6 +49,6 @@ For more information about each command, use:
 	cmd.AddCommand(initDaemonCmd())
 
 	if err := cmd.Execute(); err != nil {
-		panic(err)
+		os.Exit(1)
 	}
 }

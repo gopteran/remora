@@ -42,6 +42,7 @@ type Server struct {
 	// Channels for events
 	powerLock    sync.Mutex
 	crashHandler func(*Server)
+	consoleOnce  sync.Once
 
 	// Filesystem
 	Filesystem *Filesystem
@@ -76,6 +77,7 @@ type ServerConfig struct {
 	Image         string                `json:"image"`
 	Startup       string                `json:"startup"`
 	Command       string                `json:"command"`
+	StopCommand   string                `json:"stop_command,omitempty"` // written to stdin to stop gracefully
 	Ports         []PortMapping         `json:"ports"`
 	Environment   map[string]string     `json:"environment"`
 	Features      []string              `json:"features"`
@@ -167,6 +169,15 @@ func (s *Server) Start(ctx context.Context) error {
 
 	s.publishEvent(events.EventServerStarting, map[string]interface{}{})
 
+	var attachErr error
+	s.consoleOnce.Do(func() { attachErr = s.forwardConsole() })
+	if attachErr != nil {
+		s.mu.Lock()
+		s.State = ProcessOffline
+		s.mu.Unlock()
+		return attachErr
+	}
+
 	if err := s.Environment.Start(ctx); err != nil {
 		s.mu.Lock()
 		s.State = ProcessOffline
@@ -189,6 +200,21 @@ func (s *Server) Start(ctx context.Context) error {
 	go s.monitorCrashes()
 
 	return nil
+}
+
+// forwardConsole publishes every console line on the event bus for as long
+// as the server lives.
+func (s *Server) forwardConsole() error {
+	return s.Environment.AttachConsole(s.ctx, func(line string, isStderr bool) {
+		source := "stdout"
+		if isStderr {
+			source = "stderr"
+		}
+		s.publishEvent(events.EventConsoleOutput, map[string]interface{}{
+			"line":   line,
+			"source": source,
+		})
+	})
 }
 
 // Stop stops the server gracefully

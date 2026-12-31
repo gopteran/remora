@@ -5,102 +5,254 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/docker/go-connections/nat"
+	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
 	containers "github.com/gopteran/remora/pkg/containers"
 )
 
+// consoleBufferLines is how many recent console lines are kept for late attachers.
+const consoleBufferLines = 1000
+
 // DockerEnvironment implements the containers.Environment interface using Docker
 type DockerEnvironment struct {
-	client       *client.Client
-	containerID  string
-	config       *containers.ProcessConfig
-	ctx          context.Context
-	processState containers.ProcessState
+	client *client.Client
+	config *containers.ProcessConfig
+
+	mu          sync.Mutex
+	containerID string
+	attach      *client.HijackedResponse
+	listeners   map[int]containers.ConsoleCallback
+	nextID      int
+	buffer      []string
+	partial     [2]string // unfinished line per stream (stdout, stderr)
 }
 
 // NewDockerEnvironment creates a new Docker-based environment
-func NewDockerEnvironment(ctx context.Context, config *containers.ProcessConfig) (*DockerEnvironment, error) {
+func NewDockerEnvironment(_ context.Context, config *containers.ProcessConfig) (*DockerEnvironment, error) {
 	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Docker client: %w", err)
 	}
 
 	return &DockerEnvironment{
-		client:       cli,
-		config:       config,
-		ctx:          ctx,
-		processState: containers.ProcessStopped,
+		client:    cli,
+		config:    config,
+		listeners: make(map[int]containers.ConsoleCallback),
 	}, nil
 }
 
-// Start starts the container
+func (de *DockerEnvironment) id() string {
+	de.mu.Lock()
+	defer de.mu.Unlock()
+	return de.containerID
+}
+
+// Start attaches to the container and starts it. Attaching first means no
+// early console output is lost, and stdin stays available for Write.
 func (de *DockerEnvironment) Start(ctx context.Context) error {
-	if de.containerID == "" {
+	id := de.id()
+	if id == "" {
 		return fmt.Errorf("container not set up - call SetupContainer first")
 	}
 
-	if err := de.client.ContainerStart(ctx, de.containerID, container.StartOptions{}); err != nil {
-		return fmt.Errorf("failed to start container: %w", err)
+	if err := de.attachStreams(id); err != nil {
+		return err
 	}
 
-	de.processState = containers.ProcessRunning
+	if err := de.client.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
+		de.detach()
+		return fmt.Errorf("failed to start container: %w", err)
+	}
 	return nil
 }
 
-// Stop stops the container gracefully
+// attachStreams opens one long-lived attach (stdin+stdout+stderr) and pumps
+// the demultiplexed output to the console listeners.
+func (de *DockerEnvironment) attachStreams(id string) error {
+	de.mu.Lock()
+	if de.attach != nil {
+		de.mu.Unlock()
+		return nil
+	}
+	de.mu.Unlock()
+
+	// The attach must outlive the Start request context.
+	hijack, err := de.client.ContainerAttach(context.Background(), id, container.AttachOptions{
+		Stream: true,
+		Stdin:  true,
+		Stdout: true,
+		Stderr: true,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to attach to container: %w", err)
+	}
+
+	de.mu.Lock()
+	de.attach = &hijack
+	de.mu.Unlock()
+
+	go func() {
+		out := &lineWriter{env: de, stderr: false}
+		errw := &lineWriter{env: de, stderr: true}
+		_, _ = stdcopy.StdCopy(out, errw, hijack.Reader)
+		out.flush()
+		errw.flush()
+		de.mu.Lock()
+		if de.attach == &hijack {
+			de.attach = nil
+		}
+		de.mu.Unlock()
+		hijack.Close()
+	}()
+	return nil
+}
+
+func (de *DockerEnvironment) detach() {
+	de.mu.Lock()
+	a := de.attach
+	de.attach = nil
+	de.mu.Unlock()
+	if a != nil {
+		a.Close()
+	}
+}
+
+// emit stores a finished line and hands it to all listeners.
+func (de *DockerEnvironment) emit(line string, isStderr bool) {
+	de.mu.Lock()
+	de.buffer = append(de.buffer, line)
+	if len(de.buffer) > consoleBufferLines {
+		de.buffer = de.buffer[len(de.buffer)-consoleBufferLines:]
+	}
+	cbs := make([]containers.ConsoleCallback, 0, len(de.listeners))
+	for _, cb := range de.listeners {
+		cbs = append(cbs, cb)
+	}
+	de.mu.Unlock()
+
+	for _, cb := range cbs {
+		cb(line, isStderr)
+	}
+}
+
+// lineWriter splits a stream into lines.
+type lineWriter struct {
+	env    *DockerEnvironment
+	stderr bool
+}
+
+func (w *lineWriter) idx() int {
+	if w.stderr {
+		return 1
+	}
+	return 0
+}
+
+func (w *lineWriter) Write(p []byte) (int, error) {
+	i := w.idx()
+	w.env.mu.Lock()
+	data := w.env.partial[i] + string(p)
+	w.env.mu.Unlock()
+
+	var lines []string
+	for {
+		nl := strings.IndexByte(data, '\n')
+		if nl < 0 {
+			break
+		}
+		lines = append(lines, strings.TrimSuffix(data[:nl], "\r"))
+		data = data[nl+1:]
+	}
+	w.env.mu.Lock()
+	w.env.partial[i] = data
+	w.env.mu.Unlock()
+
+	for _, l := range lines {
+		w.env.emit(l, w.stderr)
+	}
+	return len(p), nil
+}
+
+func (w *lineWriter) flush() {
+	i := w.idx()
+	w.env.mu.Lock()
+	rest := w.env.partial[i]
+	w.env.partial[i] = ""
+	w.env.mu.Unlock()
+	if rest != "" {
+		w.env.emit(rest, w.stderr)
+	}
+}
+
+// Stop stops the container gracefully. If the process config has a stop
+// command it is written to stdin first and the container gets `timeout`
+// seconds to exit before Docker's SIGTERM/SIGKILL fallback.
 func (de *DockerEnvironment) Stop(ctx context.Context, timeout int) error {
-	if de.containerID == "" {
+	id := de.id()
+	if id == "" {
 		return fmt.Errorf("container not set up")
 	}
 
-	stopTimeout := timeout
-	if err := de.client.ContainerStop(ctx, de.containerID, container.StopOptions{Timeout: &stopTimeout}); err != nil {
-		return fmt.Errorf("failed to stop container: %w", err)
+	if cmd := de.config.StopCommand; cmd != "" {
+		if err := de.Write(ctx, []byte(cmd+"\n")); err == nil {
+			waitCtx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
+			resC, errC := de.client.ContainerWait(waitCtx, id, container.WaitConditionNotRunning)
+			select {
+			case <-resC:
+				cancel()
+				return nil
+			case waitErr := <-errC:
+				_ = waitErr // wait failed or timed out: fall back to Docker stop
+			}
+			cancel()
+		}
 	}
 
-	de.processState = containers.ProcessStopped
+	stopTimeout := timeout
+	if err := de.client.ContainerStop(ctx, id, container.StopOptions{Timeout: &stopTimeout}); err != nil {
+		return fmt.Errorf("failed to stop container: %w", err)
+	}
 	return nil
 }
 
 // Kill force-kills the container
 func (de *DockerEnvironment) Kill(ctx context.Context) error {
-	if de.containerID == "" {
+	id := de.id()
+	if id == "" {
 		return fmt.Errorf("container not set up")
 	}
 
-	if err := de.client.ContainerKill(ctx, de.containerID, "SIGKILL"); err != nil {
+	if err := de.client.ContainerKill(ctx, id, "SIGKILL"); err != nil {
 		return fmt.Errorf("failed to kill container: %w", err)
 	}
-
-	de.processState = containers.ProcessStopped
 	return nil
 }
 
 // Restart restarts the container
 func (de *DockerEnvironment) Restart(ctx context.Context, timeout int) error {
-	stopTimeout := timeout
-	if err := de.client.ContainerRestart(ctx, de.containerID, container.StopOptions{Timeout: &stopTimeout}); err != nil {
-		return fmt.Errorf("failed to restart container: %w", err)
+	if err := de.Stop(ctx, timeout); err != nil {
+		return err
 	}
-
-	de.processState = containers.ProcessRunning
-	return nil
+	return de.Start(ctx)
 }
 
 // GetState returns the current state of the container
 func (de *DockerEnvironment) GetState(ctx context.Context) (containers.ProcessState, error) {
-	if de.containerID == "" {
+	id := de.id()
+	if id == "" {
 		return containers.ProcessStopped, nil
 	}
 
-	inspect, err := de.client.ContainerInspect(ctx, de.containerID)
+	inspect, err := de.client.ContainerInspect(ctx, id)
 	if err != nil {
-		return containers.ProcessStopped, nil
+		return containers.ProcessStopped, err
 	}
 
 	if inspect.State.Running {
@@ -111,11 +263,12 @@ func (de *DockerEnvironment) GetState(ctx context.Context) (containers.ProcessSt
 
 // GetPID returns the process ID if running
 func (de *DockerEnvironment) GetPID(ctx context.Context) (uint32, error) {
-	if de.containerID == "" {
+	id := de.id()
+	if id == "" {
 		return 0, fmt.Errorf("container not set up")
 	}
 
-	inspect, err := de.client.ContainerInspect(ctx, de.containerID)
+	inspect, err := de.client.ContainerInspect(ctx, id)
 	if err != nil {
 		return 0, err
 	}
@@ -126,98 +279,77 @@ func (de *DockerEnvironment) GetPID(ctx context.Context) (uint32, error) {
 
 // SendSignal sends a signal to the container
 func (de *DockerEnvironment) SendSignal(ctx context.Context, signal string) error {
-	if de.containerID == "" {
+	id := de.id()
+	if id == "" {
 		return fmt.Errorf("container not set up")
 	}
 
-	return de.client.ContainerKill(ctx, de.containerID, signal)
+	return de.client.ContainerKill(ctx, id, signal)
 }
 
-// Write writes data to the container stdin
-func (de *DockerEnvironment) Write(ctx context.Context, data []byte) error {
-	if de.containerID == "" {
-		return fmt.Errorf("container not set up")
+// Write writes data to the container stdin through the long-lived attach.
+func (de *DockerEnvironment) Write(_ context.Context, data []byte) error {
+	de.mu.Lock()
+	a := de.attach
+	de.mu.Unlock()
+	if a == nil {
+		return fmt.Errorf("container is not running")
 	}
 
-	hijack, err := de.client.ContainerAttach(ctx, de.containerID, container.AttachOptions{
-		Stream: true,
-		Stdin:  true,
-	})
-	if err != nil {
-		return fmt.Errorf("failed to attach to container: %w", err)
-	}
-	defer hijack.Close()
-
-	_, err = hijack.Conn.Write(data)
+	_, err := a.Conn.Write(data)
 	return err
 }
 
-// GetConsole returns a reader for container console output
-func (de *DockerEnvironment) GetConsole(ctx context.Context) (io.Reader, error) {
-	if de.containerID == "" {
+// GetConsole returns the most recent console lines (stdout and stderr
+// interleaved in arrival order), one per line.
+func (de *DockerEnvironment) GetConsole(_ context.Context) (io.Reader, error) {
+	if de.id() == "" {
 		return nil, fmt.Errorf("container not set up")
 	}
-
-	hijack, err := de.client.ContainerAttach(ctx, de.containerID, container.AttachOptions{
-		Stream: true,
-		Stdout: true,
-		Stderr: true,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to attach to container: %w", err)
+	de.mu.Lock()
+	defer de.mu.Unlock()
+	var sb strings.Builder
+	for _, l := range de.buffer {
+		sb.WriteString(l)
+		sb.WriteByte('\n')
 	}
-
-	return hijack.Reader, nil
+	return strings.NewReader(sb.String()), nil
 }
 
-// AttachConsole attaches a callback to receive console output
+// AttachConsole registers a callback that receives each console line until
+// ctx is cancelled.
 func (de *DockerEnvironment) AttachConsole(ctx context.Context, callback containers.ConsoleCallback) error {
-	if de.containerID == "" {
+	if de.id() == "" {
 		return fmt.Errorf("container not set up")
 	}
 
-	reader, err := de.GetConsole(ctx)
-	if err != nil {
-		return err
-	}
+	de.mu.Lock()
+	n := de.nextID
+	de.nextID++
+	de.listeners[n] = callback
+	de.mu.Unlock()
 
 	go func() {
-		data := make([]byte, 4096)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-				n, err := reader.Read(data)
-				if err != nil && err != io.EOF {
-					return
-				}
-				if n > 0 {
-					// Parse Docker's multiplexed output format
-					// For simplicity, just forward the data
-					callback(string(data[:n]), false)
-				}
-				if err == io.EOF {
-					return
-				}
-			}
-		}
+		<-ctx.Done()
+		de.mu.Lock()
+		delete(de.listeners, n)
+		de.mu.Unlock()
 	}()
-
 	return nil
 }
 
 // GetStats returns resource usage stats
 func (de *DockerEnvironment) GetStats(ctx context.Context) (*containers.Stats, error) {
-	if de.containerID == "" {
+	id := de.id()
+	if id == "" {
 		return nil, fmt.Errorf("container not set up")
 	}
 
-	stats, err := de.client.ContainerStats(ctx, de.containerID, false)
+	stats, err := de.client.ContainerStats(ctx, id, false)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get stats: %w", err)
 	}
-	defer stats.Body.Close()
+	defer func() { _ = stats.Body.Close() }()
 
 	// Parse Docker stats JSON - note: types.StatsJSON is not directly available
 	// So we parse just what we need
@@ -248,7 +380,7 @@ func (de *DockerEnvironment) GetStats(ctx context.Context) (*containers.Stats, e
 		return nil, fmt.Errorf("failed to decode stats: %w", err)
 	}
 
-	inspect, _ := de.client.ContainerInspect(ctx, de.containerID)
+	inspect, _ := de.client.ContainerInspect(ctx, id)
 
 	// Calculate CPU percent
 	cpuDelta := float64(statData.CPUStats.CPUUsage.TotalUsage - statData.PreCPUStats.CPUUsage.TotalUsage)
@@ -300,21 +432,23 @@ func (de *DockerEnvironment) Uninstall(ctx context.Context) error {
 
 // SetupContainer creates the Docker container
 func (de *DockerEnvironment) SetupContainer(ctx context.Context) error {
-	// Create container config
+	exposed, bindings := portSets(de.config)
+
 	cfg := &container.Config{
 		Image:        de.config.Image,
 		Cmd:          de.config.Command,
 		Env:          envMapToSlice(de.config.Env),
 		WorkingDir:   de.config.WorkingDir,
 		User:         de.config.User,
+		ExposedPorts: exposed,
 		AttachStdin:  true,
 		AttachStdout: true,
 		AttachStderr: true,
 		OpenStdin:    true,
+		StdinOnce:    false,
 		Tty:          false,
 	}
 
-	// Create host config
 	hostCfg := &container.HostConfig{
 		Resources: container.Resources{
 			Memory:            de.config.MemoryLimit,
@@ -322,29 +456,37 @@ func (de *DockerEnvironment) SetupContainer(ctx context.Context) error {
 		},
 		NetworkMode:   container.NetworkMode(de.config.Network),
 		Binds:         mountsToBinds(de.config.Mounts),
-		PortBindings:  portsToExposedPorts(de.config.Ports),
+		PortBindings:  bindings,
 		RestartPolicy: container.RestartPolicy{Name: "no"},
 		AutoRemove:    false,
 	}
 
-	// Create container
 	resp, err := de.client.ContainerCreate(ctx, cfg, hostCfg, nil, nil, de.config.ID)
 	if err != nil {
 		return fmt.Errorf("failed to create container: %w", err)
 	}
 
+	de.mu.Lock()
 	de.containerID = resp.ID
+	de.mu.Unlock()
 	return nil
 }
 
 // DestroyContainer removes the Docker container
 func (de *DockerEnvironment) DestroyContainer(ctx context.Context, force bool) error {
-	if de.containerID == "" {
+	id := de.id()
+	if id == "" {
 		return nil
 	}
 
-	opts := container.RemoveOptions{Force: force}
-	return de.client.ContainerRemove(ctx, de.containerID, opts)
+	de.detach()
+	if err := de.client.ContainerRemove(ctx, id, container.RemoveOptions{Force: force}); err != nil {
+		return err
+	}
+	de.mu.Lock()
+	de.containerID = ""
+	de.mu.Unlock()
+	return nil
 }
 
 // Helper functions
@@ -371,19 +513,24 @@ func mountsToBinds(mounts map[string]string) []string {
 	return binds
 }
 
-func portsToExposedPorts(ports map[uint16]uint16) nat.PortMap {
-	if ports == nil {
-		return nil
+func portSets(cfg *containers.ProcessConfig) (nat.PortSet, nat.PortMap) {
+	if len(cfg.Ports) == 0 && len(cfg.UDPPorts) == 0 {
+		return nil, nil
 	}
+	hostIP := cfg.BindIP
+	if hostIP == "" {
+		hostIP = "0.0.0.0"
+	}
+	exposed := make(nat.PortSet)
 	portMap := make(nat.PortMap)
-	for internal, external := range ports {
-		key := nat.Port(fmt.Sprintf("%d/tcp", internal))
-		portMap[key] = []nat.PortBinding{
-			{
-				HostIP:   "0.0.0.0",
-				HostPort: fmt.Sprintf("%d", external),
-			},
+	add := func(ports map[uint16]uint16, proto string) {
+		for internal, external := range ports {
+			key := nat.Port(fmt.Sprintf("%d/%s", internal, proto))
+			exposed[key] = struct{}{}
+			portMap[key] = []nat.PortBinding{{HostIP: hostIP, HostPort: fmt.Sprintf("%d", external)}}
 		}
 	}
-	return portMap
+	add(cfg.Ports, "tcp")
+	add(cfg.UDPPorts, "udp")
+	return exposed, portMap
 }

@@ -118,6 +118,7 @@ func daemonStatusCmd() *cobra.Command {
 			client := &http.Client{
 				Transport: &http.Transport{
 					TLSClientConfig: &tls.Config{
+						//gosec:disable G402 -- self-signed cert on localhost, request carries no credentials
 						InsecureSkipVerify: true,
 					},
 				},

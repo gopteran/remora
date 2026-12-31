@@ -97,6 +97,7 @@ func (cm *CertificateManager) GenerateSelfSignedCert(commonName string, validity
 	}
 
 	// Write certificate file
+	//gosec:disable G304 -- path is built by the daemon, not by user input
 	certOut, err := os.Create(certFile)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to create cert file: %w", err)
@@ -107,8 +108,9 @@ func (cm *CertificateManager) GenerateSelfSignedCert(commonName string, validity
 		return "", "", fmt.Errorf("failed to encode certificate: %w", err)
 	}
 
-	// Write private key file
-	keyOut, err := os.Create(keyFile)
+	// Write private key file, created as 0600 so it is never readable by others
+	//gosec:disable G304 -- path is built by the daemon, not by user input
+	keyOut, err := os.OpenFile(keyFile, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to create key file: %w", err)
 	}
@@ -123,7 +125,7 @@ func (cm *CertificateManager) GenerateSelfSignedCert(commonName string, validity
 		return "", "", fmt.Errorf("failed to encode private key: %w", err)
 	}
 
-	// Set restrictive permissions on key file
+	// Also tighten permissions if the key file already existed
 	//
 	//gosec:disable G301
 	if err := os.Chmod(keyFile, 0o600); err != nil {

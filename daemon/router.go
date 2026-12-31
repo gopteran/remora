@@ -108,6 +108,7 @@ func StartDaemonRouter(cfg *config.Config, logger *logging.Logger, certsDir stri
 
 	// Try to load client CA certificates if available
 	clientCAPath := filepath.Join(certsDir, "ca.crt")
+	//gosec:disable G304 -- fixed file name inside the configured certs directory
 	if caData, err := ioutil.ReadFile(clientCAPath); err == nil {
 		if !clientCAs.AppendCertsFromPEM(caData) {
 			if logger != nil {

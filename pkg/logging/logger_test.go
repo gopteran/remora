@@ -94,7 +94,6 @@ func TestNewLogger_InvalidLogLevel(t *testing.T) {
 }
 
 func TestNewLogger_PathTraversalPrevention(t *testing.T) {
-	requireLogDirWritable(t)
 	cfg := config.LogConfig{
 		Level: "info",
 		File:  "../../../etc/passwd", // Path traversal attempt
@@ -107,7 +106,6 @@ func TestNewLogger_PathTraversalPrevention(t *testing.T) {
 }
 
 func TestNewLogger_AbsolutePathPrevention(t *testing.T) {
-	requireLogDirWritable(t)
 	cfg := config.LogConfig{
 		Level: "info",
 		File:  "/absolute/path", // Absolute path attempt

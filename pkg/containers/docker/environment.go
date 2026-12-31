@@ -120,6 +120,7 @@ func (de *DockerEnvironment) GetPID(ctx context.Context) (uint32, error) {
 		return 0, err
 	}
 
+	//gosec:disable G115 -- PIDs are capped well below MaxUint32 by the kernel
 	return uint32(inspect.State.Pid), nil
 }
 
@@ -260,7 +261,9 @@ func (de *DockerEnvironment) GetStats(ctx context.Context) (*containers.Stats, e
 	// Sum network stats
 	var rxBytes, txBytes int64
 	for _, net := range statData.Networks {
+		//gosec:disable G115 -- byte counters never get near MaxInt64
 		rxBytes += int64(net.RxBytes)
+		//gosec:disable G115 -- byte counters never get near MaxInt64
 		txBytes += int64(net.TxBytes)
 	}
 

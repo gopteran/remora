@@ -87,7 +87,8 @@ func createConfigFile(logger *logging.Logger, force bool) error {
 		return err
 	}
 
-	if err := os.WriteFile(configFilePath, content, 0644); err != nil {
+	// config.yaml holds API keys, so keep it private to the owner
+	if err := os.WriteFile(configFilePath, content, 0o600); err != nil {
 		logger.Error().Err(err).Msg("Failed to write config.yaml")
 		return err
 	}

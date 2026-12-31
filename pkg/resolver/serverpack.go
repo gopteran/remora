@@ -16,6 +16,9 @@ import (
 	"github.com/gopteran/remora/pkg/models"
 )
 
+// maxManifestSize caps how much of a zipped manifest.json is unpacked.
+const maxManifestSize = 32 << 20
+
 // ServerPackResolver handles the resolution of server packs from client manifests
 type ServerPackResolver struct {
 	curseForgeClient *client.CurseForgeClient
@@ -121,12 +124,14 @@ func (r *ServerPackResolver) saveServerPackFile(data []byte, fileName string, ma
 		strings.ReplaceAll(manifest.Name, " ", "-"),
 		manifest.Version)
 
+	//gosec:disable G301 -- downloaded packs contain no secrets
 	if err := os.MkdirAll(packDir, 0755); err != nil {
 		return fmt.Errorf("failed to create pack directory: %w", err)
 	}
 
 	// Save the server pack file
 	serverPackPath := filepath.Join(packDir, fileName)
+	//gosec:disable G306 -- downloaded packs contain no secrets
 	if err := os.WriteFile(serverPackPath, data, 0644); err != nil {
 		return fmt.Errorf("failed to write server pack file: %w", err)
 	}
@@ -151,9 +156,12 @@ func (r *ServerPackResolver) extractManifestFromZip(zipData []byte) (*models.Min
 			}
 			defer rc.Close()
 
-			manifestData, err := io.ReadAll(rc)
+			manifestData, err := io.ReadAll(io.LimitReader(rc, maxManifestSize+1))
 			if err != nil {
 				return nil, fmt.Errorf("failed to read manifest.json from zip: %w", err)
+			}
+			if len(manifestData) > maxManifestSize {
+				return nil, fmt.Errorf("manifest.json in server pack is larger than %d bytes", maxManifestSize)
 			}
 
 			var manifest models.MinecraftManifest
@@ -177,6 +185,7 @@ func (r *ServerPackResolver) SaveServerManifest(manifest *models.MinecraftManife
 		return fmt.Errorf("failed to marshal server manifest: %w", err)
 	}
 
+	//gosec:disable G306 -- the manifest is a regular project file without secrets
 	if err := os.WriteFile(manifestPath, data, 0644); err != nil {
 		return fmt.Errorf("failed to write server manifest: %w", err)
 	}
@@ -195,6 +204,7 @@ func LoadManifestWithServerPackInfo(contextDir string) (*models.MinecraftManifes
 	// Try to detect server pack information from CurseForge API response files
 	// Check if there's a manifest.json file that looks like a CurseForge API response
 	apiResponsePath := filepath.Join(contextDir, "manifest.json")
+	//gosec:disable G304 -- fixed file name inside the directory the user chose
 	if data, err := os.ReadFile(apiResponsePath); err == nil {
 		// Try to parse as CurseForge API response
 		var apiResponse struct {

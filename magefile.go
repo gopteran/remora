@@ -57,9 +57,9 @@ func Format() error {
 // Install installs development tools.
 func Install() error {
 	tools := []string{
-		"github.com/go-task/task/v3/cmd/task@latest",
-		"github.com/securego/gosec/v2/cmd/gosec@latest",
-		"github.com/golangci/golangci-lint/cmd/golangci-lint@latest",
+		"github.com/go-task/task/v3/cmd/task@v3.55.0",
+		"github.com/securego/gosec/v2/cmd/gosec@v2.31.0",
+		"github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0",
 	}
 	for _, tool := range tools {
 		if err := sh.RunV("go", "install", tool); err != nil {
@@ -138,7 +138,8 @@ func Check() error {
 
 // Security runs gosec scan.
 func Security() error {
-	return sh.RunV("gosec", "-severity", "medium", "./...")
+	gosec := filepath.Join(goBin(), "gosec")
+	return sh.RunV(gosec, "-severity", "medium", "./...")
 }
 
 // Setup installs dependencies and development tools.
@@ -149,4 +150,16 @@ func Setup() {
 // Tidy cleans up go.mod and go.sum.
 func Tidy() error {
 	return sh.RunV("go", "mod", "tidy")
+}
+
+// goBin returns the directory where `go install` places binaries.
+func goBin() string {
+	if b, err := sh.Output("go", "env", "GOBIN"); err == nil && strings.TrimSpace(b) != "" {
+		return strings.TrimSpace(b)
+	}
+	p, err := sh.Output("go", "env", "GOPATH")
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(strings.TrimSpace(p), "bin")
 }

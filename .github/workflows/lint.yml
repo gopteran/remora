@@ -22,7 +22,7 @@ jobs:
           cache: true
       
       - name: Install Mage
-        run: go install github.com/magefile/mage@latest
+        run: go install github.com/magefile/mage@v1.17.2
       
       - name: Run mage format
         run: mage format

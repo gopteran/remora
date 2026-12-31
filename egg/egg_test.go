@@ -2,6 +2,7 @@ package egg
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ func load(t *testing.T, name string) *Egg {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	e, err := Parse(f)
 	if err != nil {
 		t.Fatal(err)
@@ -124,5 +125,26 @@ func TestMinimalDefaults(t *testing.T) {
 	}
 	if e.Vars[0].DefaultValue != "5" || len(e.Vars[0].Rules) != 2 || e.Vars[1].DefaultValue != "" {
 		t.Fatalf("%+v", e.Vars)
+	}
+}
+
+func TestPTDLv1Images(t *testing.T) {
+	base := `{"meta":{"version":"PTDL_v1"},"name":"x","startup":"run",%s"variables":[]}`
+	cases := map[string]string{
+		`"image":"ghcr.io/a/b:1",`:            "ghcr.io/a/b:1",
+		`"images":["ghcr.io/a/c:1","d:2"],`:   "ghcr.io/a/c:1",
+		`"image":"old:1","images":["new:1"],`: "new:1",
+	}
+	for frag, want := range cases {
+		e, err := Parse(strings.NewReader(fmt.Sprintf(base, frag)))
+		if err != nil {
+			t.Fatalf("%s: %v", frag, err)
+		}
+		if e.Images[0].Ref != want || e.Images[0].Name != want {
+			t.Errorf("%s: got %+v", frag, e.Images)
+		}
+	}
+	if _, err := Parse(strings.NewReader(fmt.Sprintf(base, ""))); err == nil {
+		t.Error("expected error without any image")
 	}
 }

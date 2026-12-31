@@ -110,6 +110,9 @@ type rawEgg struct {
 	Features     []string        `json:"features"`
 	Tags         []string        `json:"tags"`
 	DockerImages json.RawMessage `json:"docker_images"`
+	// PTDL_v1 only: "images" (list) or the older single "image" string.
+	LegacyImages []string        `json:"images"`
+	LegacyImage  string          `json:"image"`
 	FileDenylist []string        `json:"file_denylist"`
 	Startup      string          `json:"startup"`
 	StartupCmds  json.RawMessage `json:"startup_commands"`
@@ -178,7 +181,20 @@ func Parse(r io.Reader) (*Egg, error) {
 		},
 	}
 
-	if e.Images, err = parseImages(raw.DockerImages); err != nil {
+	if raw.Meta.Version == FormatPTDLv1 && len(raw.DockerImages) == 0 {
+		// Same fallback as the Pterodactyl panel (EggParserService): "images"
+		// if present, else the single "image"; the reference doubles as name.
+		refs := raw.LegacyImages
+		if raw.LegacyImages == nil {
+			refs = []string{raw.LegacyImage}
+		}
+		for _, r := range refs {
+			if r == "" {
+				return nil, errors.New("egg: PTDL_v1 image is empty")
+			}
+			e.Images = append(e.Images, Image{Name: r, Ref: r})
+		}
+	} else if e.Images, err = parseImages(raw.DockerImages); err != nil {
 		return nil, err
 	}
 	if len(e.Images) == 0 {

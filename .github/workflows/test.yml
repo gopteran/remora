@@ -76,7 +76,7 @@ jobs:
         run: mage release
       
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v7
         with:
           name: remora-builds
           path: dist/

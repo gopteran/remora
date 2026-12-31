@@ -61,6 +61,7 @@ func (cv *CertificateValidator) LoadClientCertificates() error {
 		}
 
 		certPath := filepath.Join(clientCertsDir, entry.Name())
+		//gosec:disable G304 -- name comes from listing our own clients directory
 		certData, err := os.ReadFile(certPath)
 		if err != nil {
 			if cv.logger != nil {

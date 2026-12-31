@@ -190,6 +190,7 @@ Examples:
 				return fmt.Errorf("failed to marshal enhanced manifest: %w", err)
 			}
 
+			//gosec:disable G306 -- the manifest is a regular project file without secrets
 			if err := os.WriteFile(manifestPath, data, 0644); err != nil {
 				return fmt.Errorf("failed to save enhanced manifest: %w", err)
 			}

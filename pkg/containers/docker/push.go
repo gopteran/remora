@@ -99,6 +99,7 @@ func (p *ImagePusher) PushImageToRegistry(imageID string, options PushOptions) e
 	}
 
 	// Encode auth config
+	//gosec:disable G117 -- the registry API expects the credentials in this header
 	authBytes, err := json.Marshal(authConfig)
 	if err != nil {
 		return fmt.Errorf("failed to marshal auth config: %w", err)

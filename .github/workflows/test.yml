@@ -22,7 +22,7 @@ jobs:
           cache: true
       
       - name: Install Mage
-        run: go install github.com/magefile/mage@latest
+        run: go install github.com/magefile/mage@v1.17.2
       
       - name: Run mage check (format + install tools + test)
         run: mage check
@@ -49,7 +49,7 @@ jobs:
           cache: true
       
       - name: Install Mage
-        run: go install github.com/magefile/mage@latest
+        run: go install github.com/magefile/mage@v1.17.2
       
       - name: Run mage security
         run: mage security
@@ -70,13 +70,13 @@ jobs:
           cache: true
       
       - name: Install Mage
-        run: go install github.com/magefile/mage@latest
+        run: go install github.com/magefile/mage@v1.17.2
       
       - name: Run mage release
         run: mage release
       
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v7
         with:
           name: remora-builds
           path: dist/

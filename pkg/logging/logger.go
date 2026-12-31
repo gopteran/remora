@@ -43,6 +43,12 @@ func NewLogger(cfg config.LogConfig) (*Logger, error) {
 
 	// Add file writer if configured
 	if cfg.File != "" {
+		// Clean the file path to prevent path traversal
+		cleanFile := filepath.Clean(cfg.File)
+		if filepath.IsAbs(cleanFile) || filepath.Dir(cleanFile) != "." {
+			return nil, os.ErrInvalid
+		}
+
 		var logDir string
 		if runtime.GOOS == "windows" {
 			logDir = `C:\ProgramData\remora\logs`
@@ -55,12 +61,6 @@ func NewLogger(cfg config.LogConfig) (*Logger, error) {
 		//gosec:disable G301
 		if err := os.MkdirAll(logDir, 0o755); err != nil {
 			return nil, err
-		}
-
-		// Clean the file path to prevent path traversal
-		cleanFile := filepath.Clean(cfg.File)
-		if filepath.IsAbs(cleanFile) || filepath.Dir(cleanFile) != "." {
-			return nil, os.ErrInvalid
 		}
 
 		logPath := filepath.Join(logDir, cleanFile)

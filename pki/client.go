@@ -210,6 +210,7 @@ func (ccm *ClientCertificateManager) ListClientCertificates() ([]map[string]inte
 		}
 
 		certPath := filepath.Join(clientsDir, entry.Name())
+		//gosec:disable G304 -- name comes from listing our own clients directory
 		certData, err := os.ReadFile(certPath)
 		if err != nil {
 			if ccm.logger != nil {

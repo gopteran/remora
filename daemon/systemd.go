@@ -175,6 +175,7 @@ func (s *SystemdNotifier) CreateService() (bool, error) {
 
 	fileLocation := filepath.Join(firstPath, "remora.service")
 
+	//gosec:disable G306 -- systemd unit files are meant to be world-readable
 	err = os.WriteFile(string(fileLocation), []byte(serviceFile), 0644)
 	if err != nil {
 		return false, fmt.Errorf("failed to write service file: %w", err)

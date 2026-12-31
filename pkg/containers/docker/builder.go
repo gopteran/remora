@@ -290,8 +290,15 @@ func (b *ImageBuilder) CreateBuildContext(contextDir string, containerfileConten
 		return nil, fmt.Errorf("failed to write Containerfile content: %w", err)
 	}
 
+	// Open files through os.Root so a swapped symlink cannot escape the context directory
+	root, err := os.OpenRoot(contextDir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open context directory: %w", err)
+	}
+	defer root.Close()
+
 	// Walk through the context directory and add files to the archive
-	err := filepath.Walk(contextDir, func(path string, info os.FileInfo, err error) error {
+	err = filepath.Walk(contextDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -348,8 +355,7 @@ func (b *ImageBuilder) CreateBuildContext(contextDir string, containerfileConten
 
 		// If it's a regular file, write its content
 		if info.Mode().IsRegular() {
-			//gosec:disable G304 // Path comes from filepath.Walk, already validated
-			file, err := os.Open(path)
+			file, err := root.Open(relPath)
 			if err != nil {
 				return err
 			}

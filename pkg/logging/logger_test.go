@@ -11,6 +11,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// requireLogDirWritable skips the test when the fixed system log directory
+// used by NewLogger is not writable (e.g. on CI runners without root).
+func requireLogDirWritable(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return
+	}
+	if err := os.MkdirAll("/var/log/remora", 0o755); err != nil {
+		t.Skipf("cannot create /var/log/remora: %v", err)
+	}
+	f, err := os.CreateTemp("/var/log/remora", ".probe-*")
+	if err != nil {
+		t.Skipf("/var/log/remora not writable: %v", err)
+	}
+	_ = f.Close()
+	_ = os.Remove(f.Name())
+}
+
 func TestNewLogger_ConsoleOnly(t *testing.T) {
 	cfg := config.LogConfig{
 		Level: "info",
@@ -27,6 +45,8 @@ func TestNewLogger_ConsoleOnly(t *testing.T) {
 }
 
 func TestNewLogger_WithFile(t *testing.T) {
+	requireLogDirWritable(t)
+
 	// Create a temporary directory for log files
 	logFile := "test.log"
 

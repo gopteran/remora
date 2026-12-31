@@ -18,6 +18,7 @@ const (
 	cliBinaryName = "remora"
 	distDir       = "dist"
 	cliDir        = "."
+	gosecPkg      = "github.com/securego/gosec/v2/cmd/gosec@v2.31.0"
 )
 
 var platforms = []struct {
@@ -57,9 +58,9 @@ func Format() error {
 // Install installs development tools.
 func Install() error {
 	tools := []string{
-		"github.com/go-task/task/v3/cmd/task@latest",
-		"github.com/securego/gosec/v2/cmd/gosec@latest",
-		"github.com/golangci/golangci-lint/cmd/golangci-lint@latest",
+		"github.com/go-task/task/v3/cmd/task@v3.55.0",
+		gosecPkg,
+		"github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0",
 	}
 	for _, tool := range tools {
 		if err := sh.RunV("go", "install", tool); err != nil {
@@ -138,7 +139,7 @@ func Check() error {
 
 // Security runs gosec scan.
 func Security() error {
-	return sh.RunV("gosec", "-severity", "medium", "./...")
+	return sh.RunV("go", "run", gosecPkg, "-severity", "medium", "./...")
 }
 
 // Setup installs dependencies and development tools.

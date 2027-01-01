@@ -29,7 +29,8 @@ func (f *fakeEnv) GetConsole(context.Context) (io.Reader, error) { return nil, n
 
 func TestStartForwardsConsoleToEventBus(t *testing.T) {
 	bus := events.NewEventBus()
-	ch := bus.GetServerChannel("u1", 10)
+	ch, cancelSub := bus.SubscribeServer("u1", 10)
+	defer cancelSub()
 	env := &fakeEnv{}
 	s := NewServer("u1", &ServerConfig{UUID: "u1", Name: "n"}, env, nil, bus)
 	defer func() { _ = s.Close() }()

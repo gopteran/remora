@@ -1,8 +1,11 @@
 package daemon
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"log"
+	"net"
 	"net/http"
 	"time"
 )
@@ -31,6 +34,19 @@ type responseWriterWrapper struct {
 func (w *responseWriterWrapper) WriteHeader(statusCode int) {
 	w.statusCode = statusCode
 	w.ResponseWriter.WriteHeader(statusCode)
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (w *responseWriterWrapper) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// Hijack is needed for the websocket upgrade.
+func (w *responseWriterWrapper) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	h, ok := w.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, errors.New("response writer does not support hijacking")
+	}
+	w.statusCode = http.StatusSwitchingProtocols
+	return h.Hijack()
 }
 
 // Middleware for CORS headers

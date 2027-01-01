@@ -79,14 +79,15 @@ type Listener func(Event)
 type EventBus struct {
 	listeners map[EventType][]Listener
 	mu        sync.RWMutex
-	channels  map[string]chan Event // Per-server event channels
+	subs      map[string]map[uint64]chan Event // per-server subscribers
+	nextSub   uint64
 }
 
 // NewEventBus creates a new event bus
 func NewEventBus() *EventBus {
 	return &EventBus{
 		listeners: make(map[EventType][]Listener),
-		channels:  make(map[string]chan Event),
+		subs:      make(map[string]map[uint64]chan Event),
 	}
 }
 
@@ -131,43 +132,49 @@ func (eb *EventBus) Publish(event Event) {
 		}(listener)
 	}
 
-	// Also publish to server-specific channel if exists
+	// Fan out to every subscriber of this server. Slow subscribers lose
+	// events rather than blocking the publisher.
 	eb.mu.RLock()
-	ch := eb.channels[event.ServerID]
-	eb.mu.RUnlock()
-
-	if ch != nil {
+	defer eb.mu.RUnlock()
+	for _, ch := range eb.subs[event.ServerID] {
 		select {
 		case ch <- event:
 		default:
-			// Channel full, drop event to prevent blocking
 		}
 	}
 }
 
-// GetServerChannel returns a channel for server-specific events
-func (eb *EventBus) GetServerChannel(serverID string, bufferSize int) chan Event {
-	eb.mu.Lock()
-	defer eb.mu.Unlock()
-
-	if ch, exists := eb.channels[serverID]; exists {
-		return ch
+// SubscribeServer returns a channel that receives the events of one server
+// and a cancel func. Every call gets its own channel, so one subscriber
+// leaving does not affect the others. The channel is never closed; stop
+// reading after calling cancel.
+func (eb *EventBus) SubscribeServer(serverID string, bufferSize int) (<-chan Event, func()) {
+	if bufferSize < 1 {
+		bufferSize = 1
 	}
-
 	ch := make(chan Event, bufferSize)
-	eb.channels[serverID] = ch
-	return ch
-}
 
-// CloseServerChannel closes and removes a server's event channel
-func (eb *EventBus) CloseServerChannel(serverID string) {
 	eb.mu.Lock()
-	defer eb.mu.Unlock()
-
-	if ch, exists := eb.channels[serverID]; exists {
-		close(ch)
-		delete(eb.channels, serverID)
+	id := eb.nextSub
+	eb.nextSub++
+	if eb.subs[serverID] == nil {
+		eb.subs[serverID] = make(map[uint64]chan Event)
 	}
+	eb.subs[serverID][id] = ch
+	eb.mu.Unlock()
+
+	var once sync.Once
+	cancel := func() {
+		once.Do(func() {
+			eb.mu.Lock()
+			defer eb.mu.Unlock()
+			delete(eb.subs[serverID], id)
+			if len(eb.subs[serverID]) == 0 {
+				delete(eb.subs, serverID)
+			}
+		})
+	}
+	return ch, cancel
 }
 
 // GlobalEventBus is the singleton event bus instance

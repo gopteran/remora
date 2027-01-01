@@ -25,6 +25,9 @@ var (
 	varPattern  = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
 )
 
+// ValidUUID reports whether id is acceptable as a server identifier.
+func ValidUUID(id string) bool { return uuidPattern.MatchString(id) }
+
 // EnvironmentFactory builds DockerEnvironments for servers. It implements
 // server.EnvironmentFactory.
 type EnvironmentFactory struct {

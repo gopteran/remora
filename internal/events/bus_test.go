@@ -35,10 +35,11 @@ func TestEventBus_Publish_Subscribe(t *testing.T) {
 	}
 }
 
-func TestEventBus_GetServerChannel(t *testing.T) {
+func TestEventBus_SubscribeServer(t *testing.T) {
 	bus := NewEventBus()
 
-	ch := bus.GetServerChannel("server-1", 10)
+	ch, cancel := bus.SubscribeServer("server-1", 10)
+	defer cancel()
 	assert.NotNil(t, ch)
 
 	testEvent := Event{
@@ -53,6 +54,30 @@ func TestEventBus_GetServerChannel(t *testing.T) {
 		assert.Equal(t, EventServerStarted, event.Type)
 	case <-time.After(2 * time.Second):
 		t.Fatal("event not received on server channel")
+	}
+}
+
+func TestEventBus_SubscribeServerIndependent(t *testing.T) {
+	bus := NewEventBus()
+
+	ch1, cancel1 := bus.SubscribeServer("s", 4)
+	ch2, cancel2 := bus.SubscribeServer("s", 4)
+	defer cancel2()
+
+	// One subscriber leaving must not affect the other.
+	cancel1()
+	cancel1() // idempotent
+	bus.Publish(Event{Type: EventServerStarted, ServerID: "s"})
+
+	select {
+	case <-ch2:
+	case <-time.After(2 * time.Second):
+		t.Fatal("remaining subscriber got no event")
+	}
+	select {
+	case <-ch1:
+		t.Fatal("cancelled subscriber still received an event")
+	default:
 	}
 }
 

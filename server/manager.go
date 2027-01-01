@@ -38,6 +38,9 @@ func NewManager(eventBus *events.EventBus, logger logging.LoggerInterface, envFa
 	}
 }
 
+// Logger returns the manager's logger (may be nil).
+func (m *Manager) Logger() logging.LoggerInterface { return m.logger }
+
 // CreateServer creates and registers a new server
 func (m *Manager) CreateServer(ctx context.Context, config *ServerConfig) (*Server, error) {
 	m.mu.Lock()

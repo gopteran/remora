@@ -109,6 +109,6 @@ func (l *Logger) SetLevel(levelStr string) {
 		level = zerolog.InfoLevel
 	}
 	// Create a new logger with the updated level
-	newLogger := l.Logger.Level(level)
+	newLogger := l.Level(level)
 	l.Logger = &newLogger
 }

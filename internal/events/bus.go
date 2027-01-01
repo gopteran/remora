@@ -124,9 +124,8 @@ func (eb *EventBus) Publish(event Event) {
 		// Run in goroutine to avoid blocking
 		go func(l Listener) {
 			defer func() {
-				if r := recover(); r != nil {
-					// Log panic but don't let it crash the bus
-				}
+				// Swallow listener panics so one bad listener can't crash the bus.
+				_ = recover()
 			}()
 			l(event)
 		}(listener)

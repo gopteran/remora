@@ -142,14 +142,14 @@ func (m *MinecraftManifest) ToContainerMetadata() *ContainerMetadata {
 	// Determine runtime based on mod loaders
 	if len(m.Minecraft.ModLoaders) > 0 {
 		modLoader := m.Minecraft.ModLoaders[0].ID
-		switch {
-		case modLoader == "forge":
+		switch modLoader {
+		case "forge":
 			metadata.Runtime = "java-17" // Default for Forge
-		case modLoader == "neoforge":
+		case "neoforge":
 			metadata.Runtime = "java-21" // NeoForge typically uses Java 21
-		case modLoader == "fabric":
+		case "fabric":
 			metadata.Runtime = "java-17" // Default for Fabric
-		case modLoader == "quilt":
+		case "quilt":
 			metadata.Runtime = "java-17" // Default for Quilt
 		default:
 			metadata.Runtime = "java-17" // Safe default

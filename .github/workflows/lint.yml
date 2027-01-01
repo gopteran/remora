@@ -24,8 +24,8 @@ jobs:
       - name: Install Mage
         run: go install github.com/magefile/mage@v1.17.2
       
-      - name: Run mage format
-        run: mage format
+      - name: Run mage fmt
+        run: mage fmt
       
       - name: Commit changes if any
         uses: stefanzweifel/git-auto-commit-action@v7

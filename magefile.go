@@ -19,6 +19,7 @@ const (
 	distDir       = "dist"
 	cliDir        = "."
 	gosecPkg      = "github.com/securego/gosec/v2/cmd/gosec@v2.31.0"
+	golangciPkg   = "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0"
 )
 
 var platforms = []struct {
@@ -37,12 +38,25 @@ func Dev() error {
 	return sh.RunV("go", "run", cliDir)
 }
 
-// Clean removes generated files and binaries.
+// Clean removes this project's generated files and binaries. It leaves the
+// shared Go module and build caches alone.
 func Clean() error {
 	fmt.Println("Cleaning project...")
-	_ = os.RemoveAll(distDir)
-	_ = os.RemoveAll("tmp")
-	return sh.RunV("go", "clean", "-cache", "-modcache", "-testcache")
+	for _, path := range []string{distDir, "tmp", "coverage.out"} {
+		if err := os.RemoveAll(path); err != nil {
+			return err
+		}
+	}
+	matches, err := filepath.Glob(cliBinaryName + "-*-*")
+	if err != nil {
+		return err
+	}
+	for _, m := range matches {
+		if err := os.Remove(m); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Deps ensures dependencies are downloaded.
@@ -50,17 +64,34 @@ func Deps() error {
 	return sh.RunV("go", "mod", "download")
 }
 
-// Format formats code and imports.
-func Format() error {
-	return sh.RunV("go", "fmt", "./...") // Optional: add goimports if desired
+// Fmt rewrites all Go files in the canonical format.
+func Fmt() error {
+	return sh.RunV("gofmt", "-l", "-w", ".")
+}
+
+// FmtCheck fails when a Go file is not formatted. It never changes files.
+func FmtCheck() error {
+	out, err := sh.Output("gofmt", "-l", ".")
+	if err != nil {
+		return err
+	}
+	if out != "" {
+		return fmt.Errorf("these files are not formatted, run `mage fmt`:\n%s", out)
+	}
+	return nil
+}
+
+// Lint runs golangci-lint (pinned version, config in .golangci.yml).
+func Lint() error {
+	mg.Deps(Install)
+	return sh.RunV("golangci-lint", "run", "./...")
 }
 
 // Install installs development tools.
 func Install() error {
 	tools := []string{
-		"github.com/go-task/task/v3/cmd/task@v3.55.0",
 		gosecPkg,
-		"github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0",
+		golangciPkg,
 	}
 	for _, tool := range tools {
 		if err := sh.RunV("go", "install", tool); err != nil {
@@ -90,6 +121,24 @@ func Build() error {
 	)
 }
 
+// ReleaseBuild builds one release binary, named remora-<os>-<arch>[.exe], in
+// the working directory. Set TARGET_OS, TARGET_ARCH and optionally VERSION,
+// COMMIT and BUILD_DATE. (GOOS/GOARCH are not used: they would also change how
+// mage itself is compiled.)
+func ReleaseBuild() error {
+	goos := os.Getenv("TARGET_OS")
+	goarch := os.Getenv("TARGET_ARCH")
+	if goos == "" || goarch == "" {
+		return fmt.Errorf("TARGET_OS and TARGET_ARCH must be set")
+	}
+	output := fmt.Sprintf("%s-%s-%s", cliBinaryName, goos, goarch)
+	if goos == "windows" {
+		output += ".exe"
+	}
+	env := map[string]string{"GOOS": goos, "GOARCH": goarch, "CGO_ENABLED": "0"}
+	return sh.RunWithV(env, "go", "build", "-ldflags", buildLdflags(), "-o", output, cliDir)
+}
+
 // Release builds binaries for all platforms.
 func Release() error {
 	mg.Deps(Clean)
@@ -105,13 +154,22 @@ func Release() error {
 }
 
 func buildLdflags() string {
-	version := "dev"
-	commit := "unknown"
-	if out, err := sh.Output("git", "rev-parse", "--short", "HEAD"); err == nil {
-		commit = strings.TrimSpace(out)
+	version := envOr("VERSION", "dev")
+	commit := envOr("COMMIT", "unknown")
+	if os.Getenv("COMMIT") == "" {
+		if out, err := sh.Output("git", "rev-parse", "--short", "HEAD"); err == nil {
+			commit = strings.TrimSpace(out)
+		}
 	}
-	date := time.Now().UTC().Format(time.RFC3339)
+	date := envOr("BUILD_DATE", time.Now().UTC().Format(time.RFC3339))
 	return fmt.Sprintf("-X main.version=%s -X main.commit=%s -X main.date=%s", version, commit, date)
+}
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
 }
 
 // Test runs all unit tests with race detector and coverage.
@@ -131,9 +189,10 @@ func Run() error {
 	return sh.RunV(filepath.Join(distDir, cliBinaryName))
 }
 
-// Check runs lint, format, and tests.
+// Check verifies formatting, runs the linter and the tests. It fails on the
+// first problem and never rewrites files; this is what CI runs.
 func Check() error {
-	mg.Deps(Install, Format, Test)
+	mg.SerialDeps(FmtCheck, Lint, Test)
 	return nil
 }
 

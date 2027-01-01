@@ -1,0 +1,22 @@
+version: "2"
+
+# Baseline: findings that existed when linting was switched on in `mage check`.
+# Everything not listed here fails the build, so new findings are caught.
+# Remove an entry when its finding is fixed.
+linters:
+  exclusions:
+    rules:
+      # Unchecked Close/Stop/Setenv etc. Fix per file in follow-up PRs.
+      - linters: [errcheck]
+        path: '^(cmd/remora/(daemon|init_test|list)|pkg/utils/http_client|daemon/(daemon_test|filesystem/backups)|pkg/client/(curseforge_test|modrinth)|pkg/config/config_test|pkg/containers/docker/(builder|push|test)|pkg/resolver/serverpack|pki/manager)\.go$'
+      # nhooyr.io/websocket moved to coder/websocket; migrate in its own PR.
+      - linters: [staticcheck]
+        text: 'nhooyr\.io/websocket'
+        path: '^daemon/(websocket|servers_api_test)\.go$'
+      # Unused code, decide per item whether to wire it up or delete it.
+      - linters: [unused]
+        path: '^(cmd/remora/daemon|daemon/auth|server/server)\.go$'
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

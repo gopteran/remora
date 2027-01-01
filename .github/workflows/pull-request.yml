@@ -22,7 +22,7 @@ jobs:
       - name: Install Mage
         run: go install github.com/magefile/mage@v1.17.2
       
-      - name: Run mage check (format + install tools + test)
+      - name: Run mage check (format check + lint + test)
         run: mage check
       
       - name: Upload coverage

@@ -6,8 +6,8 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"io/ioutil"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -128,7 +128,7 @@ func StartDaemonRouter(cfg *config.Config, logger *logging.Logger, certsDir stri
 	// Try to load client CA certificates if available
 	clientCAPath := filepath.Join(certsDir, "ca.crt")
 	//gosec:disable G304 -- fixed file name inside the configured certs directory
-	if caData, err := ioutil.ReadFile(clientCAPath); err == nil {
+	if caData, err := os.ReadFile(clientCAPath); err == nil {
 		if !clientCAs.AppendCertsFromPEM(caData) {
 			if logger != nil {
 				logger.Warn().Msg("Failed to parse CA certificate for client validation")
@@ -155,7 +155,6 @@ func StartDaemonRouter(cfg *config.Config, logger *logging.Logger, certsDir stri
 		},
 
 		// Security enhancements
-		PreferServerCipherSuites: true,
 		CurvePreferences: []tls.CurveID{
 			tls.CurveP256,
 			tls.X25519,

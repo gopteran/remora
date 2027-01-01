@@ -7,8 +7,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/registry"
+	"github.com/moby/moby/client"
 )
 
 // ImagePusher handles all Docker image pushing operations
@@ -58,7 +58,7 @@ func PushImage(imageTag string) error {
 	}
 
 	// Tag the image for the registry
-	if err := dockerClient.GetClient().ImageTag(dockerClient.GetContext(), imageTag, registryTag); err != nil {
+	if _, err := dockerClient.GetClient().ImageTag(dockerClient.GetContext(), client.ImageTagOptions{Source: imageTag, Target: registryTag}); err != nil {
 		return fmt.Errorf("FATAL: failed to tag image for registry: %w", err)
 	}
 
@@ -107,7 +107,7 @@ func (p *ImagePusher) PushImageToRegistry(imageID string, options PushOptions) e
 	authStr := base64.URLEncoding.EncodeToString(authBytes)
 
 	// Push the image - this will fail if registry doesn't exist (which is correct behavior)
-	pushResponse, err := p.client.GetClient().ImagePush(p.client.GetContext(), options.Tag, image.PushOptions{
+	pushResponse, err := p.client.GetClient().ImagePush(p.client.GetContext(), options.Tag, client.ImagePushOptions{
 		RegistryAuth: authStr,
 	})
 	if err != nil {
@@ -167,7 +167,8 @@ func GenerateImageTag(imageName, _ string) string {
 
 // TagImageForRegistry tags an image for a specific registry
 func (p *ImagePusher) TagImageForRegistry(sourceTag, targetTag string) error {
-	return p.client.GetClient().ImageTag(p.client.GetContext(), sourceTag, targetTag)
+	_, err := p.client.GetClient().ImageTag(p.client.GetContext(), client.ImageTagOptions{Source: sourceTag, Target: targetTag})
+	return err
 }
 
 // ValidateImageExists checks if an image exists locally before operations

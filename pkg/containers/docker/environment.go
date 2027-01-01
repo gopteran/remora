@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/docker/go-connections/nat"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 
 	containers "github.com/gopteran/remora/pkg/containers"
@@ -36,7 +37,7 @@ type DockerEnvironment struct {
 
 // NewDockerEnvironment creates a new Docker-based environment
 func NewDockerEnvironment(_ context.Context, config *containers.ProcessConfig) (*DockerEnvironment, error) {
-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+	cli, err := client.New(client.FromEnv)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Docker client: %w", err)
 	}
@@ -66,7 +67,7 @@ func (de *DockerEnvironment) Start(ctx context.Context) error {
 		return err
 	}
 
-	if err := de.client.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
+	if _, err := de.client.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
 		de.detach()
 		return fmt.Errorf("failed to start container: %w", err)
 	}
@@ -84,7 +85,7 @@ func (de *DockerEnvironment) attachStreams(id string) error {
 	de.mu.Unlock()
 
 	// The attach must outlive the Start request context.
-	hijack, err := de.client.ContainerAttach(context.Background(), id, container.AttachOptions{
+	hijack, err := de.client.ContainerAttach(context.Background(), id, client.ContainerAttachOptions{
 		Stream: true,
 		Stdin:  true,
 		Stdout: true,
@@ -95,7 +96,7 @@ func (de *DockerEnvironment) attachStreams(id string) error {
 	}
 
 	de.mu.Lock()
-	de.attach = &hijack
+	de.attach = &hijack.HijackedResponse
 	de.mu.Unlock()
 
 	go func() {
@@ -105,7 +106,7 @@ func (de *DockerEnvironment) attachStreams(id string) error {
 		out.flush()
 		errw.flush()
 		de.mu.Lock()
-		if de.attach == &hijack {
+		if de.attach == &hijack.HijackedResponse {
 			de.attach = nil
 		}
 		de.mu.Unlock()
@@ -203,12 +204,12 @@ func (de *DockerEnvironment) Stop(ctx context.Context, timeout int) error {
 	if cmd := de.config.StopCommand; cmd != "" {
 		if err := de.Write(ctx, []byte(cmd+"\n")); err == nil {
 			waitCtx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
-			resC, errC := de.client.ContainerWait(waitCtx, id, container.WaitConditionNotRunning)
+			wait := de.client.ContainerWait(waitCtx, id, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
 			select {
-			case <-resC:
+			case <-wait.Result:
 				cancel()
 				return nil
-			case waitErr := <-errC:
+			case waitErr := <-wait.Error:
 				_ = waitErr // wait failed or timed out: fall back to Docker stop
 			}
 			cancel()
@@ -216,7 +217,7 @@ func (de *DockerEnvironment) Stop(ctx context.Context, timeout int) error {
 	}
 
 	stopTimeout := timeout
-	if err := de.client.ContainerStop(ctx, id, container.StopOptions{Timeout: &stopTimeout}); err != nil {
+	if _, err := de.client.ContainerStop(ctx, id, client.ContainerStopOptions{Timeout: &stopTimeout}); err != nil {
 		return fmt.Errorf("failed to stop container: %w", err)
 	}
 	return nil
@@ -229,7 +230,7 @@ func (de *DockerEnvironment) Kill(ctx context.Context) error {
 		return fmt.Errorf("container not set up")
 	}
 
-	if err := de.client.ContainerKill(ctx, id, "SIGKILL"); err != nil {
+	if _, err := de.client.ContainerKill(ctx, id, client.ContainerKillOptions{Signal: "SIGKILL"}); err != nil {
 		return fmt.Errorf("failed to kill container: %w", err)
 	}
 	return nil
@@ -250,10 +251,11 @@ func (de *DockerEnvironment) GetState(ctx context.Context) (containers.ProcessSt
 		return containers.ProcessStopped, nil
 	}
 
-	inspect, err := de.client.ContainerInspect(ctx, id)
+	res, err := de.client.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 	if err != nil {
 		return containers.ProcessStopped, err
 	}
+	inspect := res.Container
 
 	if inspect.State.Running {
 		return containers.ProcessRunning, nil
@@ -268,10 +270,11 @@ func (de *DockerEnvironment) GetPID(ctx context.Context) (uint32, error) {
 		return 0, fmt.Errorf("container not set up")
 	}
 
-	inspect, err := de.client.ContainerInspect(ctx, id)
+	res, err := de.client.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 	if err != nil {
 		return 0, err
 	}
+	inspect := res.Container
 
 	//gosec:disable G115 -- PIDs are capped well below MaxUint32 by the kernel
 	return uint32(inspect.State.Pid), nil
@@ -284,7 +287,8 @@ func (de *DockerEnvironment) SendSignal(ctx context.Context, signal string) erro
 		return fmt.Errorf("container not set up")
 	}
 
-	return de.client.ContainerKill(ctx, id, signal)
+	_, err := de.client.ContainerKill(ctx, id, client.ContainerKillOptions{Signal: signal})
+	return err
 }
 
 // Write writes data to the container stdin through the long-lived attach.
@@ -345,7 +349,7 @@ func (de *DockerEnvironment) GetStats(ctx context.Context) (*containers.Stats, e
 		return nil, fmt.Errorf("container not set up")
 	}
 
-	stats, err := de.client.ContainerStats(ctx, id, false)
+	stats, err := de.client.ContainerStats(ctx, id, client.ContainerStatsOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get stats: %w", err)
 	}
@@ -380,7 +384,8 @@ func (de *DockerEnvironment) GetStats(ctx context.Context) (*containers.Stats, e
 		return nil, fmt.Errorf("failed to decode stats: %w", err)
 	}
 
-	inspect, _ := de.client.ContainerInspect(ctx, id)
+	inspectRes, _ := de.client.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+	inspect := inspectRes.Container
 
 	// Calculate CPU percent
 	cpuDelta := float64(statData.CPUStats.CPUUsage.TotalUsage - statData.PreCPUStats.CPUUsage.TotalUsage)
@@ -432,7 +437,10 @@ func (de *DockerEnvironment) Uninstall(ctx context.Context) error {
 
 // SetupContainer creates the Docker container
 func (de *DockerEnvironment) SetupContainer(ctx context.Context) error {
-	exposed, bindings := portSets(de.config)
+	exposed, bindings, err := portSets(de.config)
+	if err != nil {
+		return err
+	}
 
 	cfg := &container.Config{
 		Image:        de.config.Image,
@@ -461,7 +469,7 @@ func (de *DockerEnvironment) SetupContainer(ctx context.Context) error {
 		AutoRemove:    false,
 	}
 
-	resp, err := de.client.ContainerCreate(ctx, cfg, hostCfg, nil, nil, de.config.ID)
+	resp, err := de.client.ContainerCreate(ctx, client.ContainerCreateOptions{Config: cfg, HostConfig: hostCfg, Name: de.config.ID})
 	if err != nil {
 		return fmt.Errorf("failed to create container: %w", err)
 	}
@@ -480,7 +488,7 @@ func (de *DockerEnvironment) DestroyContainer(ctx context.Context, force bool) e
 	}
 
 	de.detach()
-	if err := de.client.ContainerRemove(ctx, id, container.RemoveOptions{Force: force}); err != nil {
+	if _, err := de.client.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: force}); err != nil {
 		return err
 	}
 	de.mu.Lock()
@@ -513,24 +521,31 @@ func mountsToBinds(mounts map[string]string) []string {
 	return binds
 }
 
-func portSets(cfg *containers.ProcessConfig) (nat.PortSet, nat.PortMap) {
+func portSets(cfg *containers.ProcessConfig) (network.PortSet, network.PortMap, error) {
 	if len(cfg.Ports) == 0 && len(cfg.UDPPorts) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	hostIP := cfg.BindIP
 	if hostIP == "" {
 		hostIP = "0.0.0.0"
 	}
-	exposed := make(nat.PortSet)
-	portMap := make(nat.PortMap)
-	add := func(ports map[uint16]uint16, proto string) {
+	addr, err := netip.ParseAddr(hostIP)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid bind IP %q: %w", hostIP, err)
+	}
+	exposed := make(network.PortSet)
+	portMap := make(network.PortMap)
+	add := func(ports map[uint16]uint16, proto network.IPProtocol) {
 		for internal, external := range ports {
-			key := nat.Port(fmt.Sprintf("%d/%s", internal, proto))
+			key, ok := network.PortFrom(internal, proto)
+			if !ok {
+				continue
+			}
 			exposed[key] = struct{}{}
-			portMap[key] = []nat.PortBinding{{HostIP: hostIP, HostPort: fmt.Sprintf("%d", external)}}
+			portMap[key] = []network.PortBinding{{HostIP: addr, HostPort: fmt.Sprintf("%d", external)}}
 		}
 	}
-	add(cfg.Ports, "tcp")
-	add(cfg.UDPPorts, "udp")
-	return exposed, portMap
+	add(cfg.Ports, network.TCP)
+	add(cfg.UDPPorts, network.UDP)
+	return exposed, portMap, nil
 }

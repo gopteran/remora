@@ -6,8 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/client"
 )
 
@@ -21,7 +19,7 @@ type DockerClient struct {
 func NewDockerClient() (*DockerClient, error) {
 	ctx := context.Background()
 
-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+	cli, err := client.New(client.FromEnv)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Docker client: %w", err)
 	}
@@ -49,13 +47,13 @@ func (c *DockerClient) GetClient() *client.Client {
 
 // ListImages lists Docker images
 func (c *DockerClient) ListImages(quiet bool) ([]string, error) {
-	images, err := c.client.ImageList(c.ctx, image.ListOptions{})
+	images, err := c.client.ImageList(c.ctx, client.ImageListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list images: %w", err)
 	}
 
 	var result []string
-	for _, img := range images {
+	for _, img := range images.Items {
 		if quiet {
 			result = append(result, img.ID[:12])
 			continue
@@ -82,13 +80,13 @@ func (c *DockerClient) ListImages(quiet bool) ([]string, error) {
 
 // ListContainers lists Docker containers
 func (c *DockerClient) ListContainers(all bool, quiet bool) ([]string, error) {
-	containers, err := c.client.ContainerList(c.ctx, container.ListOptions{All: all})
+	containers, err := c.client.ContainerList(c.ctx, client.ContainerListOptions{All: all})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list containers: %w", err)
 	}
 
 	var result []string
-	for _, cont := range containers {
+	for _, cont := range containers.Items {
 		if quiet {
 			result = append(result, cont.ID[:12])
 			continue

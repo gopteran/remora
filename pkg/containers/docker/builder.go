@@ -15,8 +15,6 @@ import (
 	"github.com/gopteran/remora/boilerplates"
 	"github.com/gopteran/remora/pkg/config"
 	"github.com/gopteran/remora/pkg/models"
-	"github.com/moby/moby/api/types/build"
-	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/client"
 )
 
@@ -216,7 +214,7 @@ func (b *ImageBuilder) BuildImageWithDocker(contextDir, imageName string, metada
 	}
 
 	// Build options for the image
-	buildOptions := build.ImageBuildOptions{
+	buildOptions := client.ImageBuildOptions{
 		Tags:           []string{imageName},
 		Dockerfile:     "Containerfile",
 		Remove:         true,
@@ -245,14 +243,14 @@ func (b *ImageBuilder) BuildImageWithDocker(contextDir, imageName string, metada
 	}
 
 	// Get the image ID from the built image
-	images, err := b.client.GetClient().ImageList(b.client.GetContext(), image.ListOptions{})
+	images, err := b.client.GetClient().ImageList(b.client.GetContext(), client.ImageListOptions{})
 	if err != nil {
 		return "", fmt.Errorf("failed to list images: %w", err)
 	}
 
 	// Find the image we just built
 	var imageID string
-	for _, img := range images {
+	for _, img := range images.Items {
 		for _, tag := range img.RepoTags {
 			if tag == imageName {
 				imageID = img.ID
@@ -500,7 +498,7 @@ func BuildImageWithEngine(ctx context.Context, dockerClient *client.Client, topD
 		return "", fmt.Errorf("failed to create build context: %w", err)
 	}
 
-	buildOpts := build.ImageBuildOptions{
+	buildOpts := client.ImageBuildOptions{
 		Tags:        []string{imageName},
 		Dockerfile:  "Containerfile",
 		Remove:      true,
@@ -517,12 +515,12 @@ func BuildImageWithEngine(ctx context.Context, dockerClient *client.Client, topD
 	// TODO: parse build output properly instead of just discarding
 	_, _ = buildResp.Body.Read(make([]byte, 1024))
 
-	images, err := dockerClient.ImageList(ctx, image.ListOptions{})
+	images, err := dockerClient.ImageList(ctx, client.ImageListOptions{})
 	if err != nil {
 		return "", fmt.Errorf("failed to list images: %w", err)
 	}
 
-	for _, img := range images {
+	for _, img := range images.Items {
 		for _, tag := range img.RepoTags {
 			if tag == imageName {
 				return img.ID, nil

@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/client"
 
 	"github.com/gopteran/remora/pkg/containers"
@@ -25,18 +24,18 @@ func dockerForTest(t *testing.T) {
 	if os.Getenv("REMORA_SKIP_DOCKER_TESTS") != "" {
 		t.Skip("REMORA_SKIP_DOCKER_TESTS set")
 	}
-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+	cli, err := client.New(client.FromEnv)
 	if err != nil {
 		t.Skipf("no docker client: %v", err)
 	}
 	defer func() { _ = cli.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	if _, err := cli.Ping(ctx); err != nil {
+	if _, err := cli.Ping(ctx, client.PingOptions{}); err != nil {
 		t.Skipf("docker not reachable: %v", err)
 	}
 	if _, err := cli.ImageInspect(ctx, testImage); err != nil {
-		rc, err := cli.ImagePull(ctx, testImage, image.PullOptions{})
+		rc, err := cli.ImagePull(ctx, testImage, client.ImagePullOptions{})
 		if err != nil {
 			t.Skipf("cannot pull %s: %v", testImage, err)
 		}

@@ -22,7 +22,7 @@ func TestInitCommandCreatesConfigFile(t *testing.T) {
 
 	// Note: Full init command test would need root privileges and filesystem setup
 	// This is a placeholder for structure validation
-	
+
 	t.Run("init command structure exists", func(t *testing.T) {
 		cmd := createInitCommand()
 		if cmd == nil {
@@ -37,14 +37,14 @@ func TestInitCommandCreatesConfigFile(t *testing.T) {
 // TestInitCommandHelpText tests init command help text
 func TestInitCommandHelpText(t *testing.T) {
 	cmd := createInitCommand()
-	
+
 	if cmd.Short == "" {
 		t.Error("Init command should have short help text")
 	}
 	if cmd.Long == "" {
 		t.Error("Init command should have long help text")
 	}
-	
+
 	// Verify help mentions what gets created
 	if !contains(cmd.Long, "project structure") && !contains(cmd.Long, "configuration") {
 		t.Error("Init help text should mention project structure or configuration")
@@ -54,7 +54,7 @@ func TestInitCommandHelpText(t *testing.T) {
 // TestInitCommandFlags tests that init has expected flags
 func TestInitCommandFlags(t *testing.T) {
 	cmd := createInitCommand()
-	
+
 	// Check for force flag
 	forceFlag := cmd.Flags().Lookup("force")
 	if forceFlag == nil {

@@ -20,19 +20,19 @@ func TestInitMainFunction(t *testing.T) {
 	version := "1.0.0"
 	commit := "abc123"
 	date := "2025-12-22T00:00:00Z"
-	
+
 	// Set the version info through InitMain setup
 	SetVersionInfo(version, commit, date)
-	
+
 	// Verify values were set
 	if versionInfo.Version != version {
 		t.Errorf("Version not set correctly: expected %s, got %s", version, versionInfo.Version)
 	}
-	
+
 	if versionInfo.Commit != commit {
 		t.Errorf("Commit not set correctly: expected %s, got %s", commit, versionInfo.Commit)
 	}
-	
+
 	if versionInfo.Date != date {
 		t.Errorf("Date not set correctly: expected %s, got %s", date, versionInfo.Date)
 	}
@@ -50,7 +50,7 @@ func TestCommandHierarchy(t *testing.T) {
 		"version",
 		"completion",
 	}
-	
+
 	t.Logf("Expected commands: %v", expectedCommands)
 	t.Logf("All commands should be registered in Main function")
 }
@@ -88,7 +88,7 @@ func TestHelpSystem(t *testing.T) {
 	// - remora --help works
 	// - remora <command> --help works for all commands
 	// - All commands have Short and Long descriptions
-	
+
 	t.Logf("Help system should be fully implemented via Cobra")
 	t.Logf("All commands should have proper descriptions")
 }

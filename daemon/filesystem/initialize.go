@@ -14,6 +14,7 @@ var (
 	RestoreDir string
 	ConfigDir  string
 	CertsDir   string
+	ServersDir string
 )
 
 func Init(logger *logging.Logger) error {
@@ -26,6 +27,7 @@ func Init(logger *logging.Logger) error {
 		RestoreDir = filepath.Join(base, "restores")
 		ConfigDir = filepath.Join(base, "config")
 		CertsDir = filepath.Join(base, "certs")
+		ServersDir = filepath.Join(base, "servers")
 	} else {
 		base := "/var/lib/remora"
 		BackupDir = filepath.Join(base, "backups")
@@ -33,6 +35,7 @@ func Init(logger *logging.Logger) error {
 		RestoreDir = filepath.Join(base, "restores")
 		ConfigDir = filepath.Join(base, "config")
 		CertsDir = filepath.Join(base, "certs")
+		ServersDir = filepath.Join(base, "servers")
 	}
 
 	if logger != nil {
@@ -53,7 +56,7 @@ func Init(logger *logging.Logger) error {
 // createDirs creates the necessary filesystem directories for backups, temp files, and restores.
 func createDirs(logger *logging.Logger) error {
 
-	for _, dir := range []string{BackupDir, TempDir, RestoreDir, ConfigDir, CertsDir} {
+	for _, dir := range []string{BackupDir, TempDir, RestoreDir, ConfigDir, CertsDir, ServersDir} {
 		if dir == "" {
 			if logger != nil {
 				logger.Warn().Msg("Skipping creation of empty directory path")

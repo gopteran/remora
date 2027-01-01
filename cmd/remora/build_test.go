@@ -21,7 +21,7 @@ func TestBuildCommand(t *testing.T) {
 		if len(cmd.Aliases) == 0 {
 			t.Error("Build command should have aliases")
 		}
-
+		
 		// Check for 'b' alias
 		hasAlias := false
 		for _, alias := range cmd.Aliases {
@@ -39,7 +39,7 @@ func TestBuildCommand(t *testing.T) {
 // TestBuildCommandFlags tests build command flags
 func TestBuildCommandFlags(t *testing.T) {
 	cmd := BuildCommand()
-
+	
 	// Check for dev flag
 	devFlag := cmd.Flags().Lookup("dev")
 	if devFlag == nil {
@@ -50,15 +50,15 @@ func TestBuildCommandFlags(t *testing.T) {
 // TestBuildCommandDocumentation tests command help text
 func TestBuildCommandDocumentation(t *testing.T) {
 	cmd := BuildCommand()
-
+	
 	if cmd.Short == "" {
 		t.Error("Build command should have short description")
 	}
-
+	
 	if cmd.Long == "" {
 		t.Error("Build command should have long description")
 	}
-
+	
 	// Verify help mentions manifest
 	if !contains(cmd.Long, "manifest") {
 		t.Error("Build command help should mention 'manifest'")
@@ -72,7 +72,7 @@ func TestBuildCommandDocumentation(t *testing.T) {
 func TestBuildCommandMissingManifest(t *testing.T) {
 	// Test validates that error handling is in place
 	// Actual error testing would require running the command
-
+	
 	cmd := BuildCommand()
 	if cmd.RunE == nil {
 		t.Error("Build command should have RunE function for error handling")
@@ -82,10 +82,10 @@ func TestBuildCommandMissingManifest(t *testing.T) {
 // TestBuildCommandContextArgument tests that context argument is optional
 func TestBuildCommandContextArgument(t *testing.T) {
 	cmd := BuildCommand()
-
+	
 	// Build command accepts optional context directory argument
 	// Default is current directory
-
+	
 	if cmd.Args == nil {
 		// If no args validation, that's OK (uses default)
 		t.Logf("Build command uses default argument handling")

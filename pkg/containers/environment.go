@@ -102,8 +102,19 @@ type ProcessConfig struct {
 	CPULimit    int64 // Nanoseconds
 	CPUShares   int64
 
-	// Ports (containerPort:hostPort)
+	// Ports (containerPort:hostPort), TCP
 	Ports map[uint16]uint16
+
+	// UDPPorts (containerPort:hostPort), UDP
+	UDPPorts map[uint16]uint16
+
+	// BindIP is the host address published ports are bound to.
+	// Empty means 0.0.0.0.
+	BindIP string
+
+	// StopCommand is written to stdin to stop the process gracefully
+	// (e.g. "stop" for Minecraft). Empty means send SIGTERM.
+	StopCommand string
 
 	// Command to run
 	Command []string

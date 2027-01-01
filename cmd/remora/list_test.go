@@ -21,7 +21,7 @@ func TestListCommand(t *testing.T) {
 		if len(cmd.Aliases) == 0 {
 			t.Error("List command should have aliases")
 		}
-		
+
 		// Check for 'ls' alias which was observed during testing
 		hasLsAlias := false
 		for _, alias := range cmd.Aliases {
@@ -37,13 +37,13 @@ func TestListCommand(t *testing.T) {
 
 	t.Run("list command has expected flags", func(t *testing.T) {
 		cmd := createListCommand()
-		
+
 		// Check for quiet flag
 		quietFlag := cmd.Flags().Lookup("quiet")
 		if quietFlag == nil {
 			t.Error("List command should have 'quiet' flag for scripting")
 		}
-		
+
 		// Check for all flag
 		allFlag := cmd.Flags().Lookup("all")
 		if allFlag == nil {
@@ -55,15 +55,15 @@ func TestListCommand(t *testing.T) {
 // TestListCommandDocumentation tests the command has proper help text
 func TestListCommandDocumentation(t *testing.T) {
 	cmd := createListCommand()
-	
+
 	if cmd.Short == "" {
 		t.Error("List command should have short description")
 	}
-	
+
 	if cmd.Long == "" {
 		t.Error("List command should have long description")
 	}
-	
+
 	// Verify documentation mentions supported resources
 	helpText := cmd.Long
 	resources := []string{"images", "containers"}
@@ -77,13 +77,13 @@ func TestListCommandDocumentation(t *testing.T) {
 // TestListCommandResourceTypes tests accepted resource types
 func TestListCommandResourceTypes(t *testing.T) {
 	cmd := createListCommand()
-	
+
 	// The command accepts MaximumNArgs(1), so it should handle:
 	// - No args (default to images)
 	// - "images" argument
 	// - "containers" argument
 	// - Alias variations
-	
+
 	if cmd.Args != nil {
 		// Verify the args constraint allows up to 1 argument
 		t.Logf("List command args constraint properly defined: %v", cmd.Args)

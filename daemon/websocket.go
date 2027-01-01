@@ -1,10 +1,13 @@
 package daemon
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,314 +17,305 @@ import (
 	"nhooyr.io/websocket"
 )
 
-// WebSocketHandler manages WebSocket connections for real-time server events
+// The websocket protocol follows Wings: every frame is
+// {"event": "<name>", "args": ["..."]}.
+//
+// Server -> client events: "auth success", "status", "console output",
+// "stats", "daemon error".
+// Client -> server events: "auth" (acknowledged, see below), "send logs",
+// "send stats", "send command", "set state".
+//
+// Deviation from Wings: there is no JWT. The connection is already
+// authenticated by mTLS (the route sits behind the certificate middleware),
+// so "auth success" is sent right after the upgrade and a client "auth"
+// event is just acknowledged again.
+
+const (
+	wsReadLimit   = 64 * 1024
+	wsSendBuffer  = 256
+	wsPingEvery   = 30 * time.Second
+	wsWriteWait   = 10 * time.Second
+	wsPowerBudget = 2 * time.Minute
+	wsStopTimeout = 10
+)
+
+// WSMessage is a single websocket frame.
+type WSMessage struct {
+	Event string   `json:"event"`
+	Args  []string `json:"args"`
+}
+
+// WebSocketHandler serves the per-server console websocket.
 type WebSocketHandler struct {
 	serverManager *server.Manager
 	eventBus      *events.EventBus
 	logger        logging.LoggerInterface
-	connections   sync.Map // serverUUID -> []*wsConn
-	mu            sync.RWMutex
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
 }
 
-// wsConn represents a single WebSocket connection
-type wsConn struct {
-	serverUUID string
-	conn       *websocket.Conn
-	ctx        context.Context
-	cancel     context.CancelFunc
-	done       chan struct{}
-}
-
-// WebSocketMessage represents a message sent over WebSocket
-type WebSocketMessage struct {
-	Action string                 `json:"action"`
-	Token  string                 `json:"token,omitempty"`
-	Data   map[string]interface{} `json:"data,omitempty"`
-}
-
-// EventMessage represents an event sent to clients
-type EventMessage struct {
-	Type      string                 `json:"type"`
-	Timestamp time.Time              `json:"timestamp"`
-	ServerID  string                 `json:"server_id"`
-	Data      map[string]interface{} `json:"data"`
-}
-
-// NewWebSocketHandler creates a new WebSocket handler
+// NewWebSocketHandler creates a new WebSocket handler.
 func NewWebSocketHandler(sm *server.Manager, eb *events.EventBus, logger logging.LoggerInterface) *WebSocketHandler {
 	if eb == nil {
 		eb = events.GlobalEventBus
 	}
-	return &WebSocketHandler{
-		serverManager: sm,
-		eventBus:      eb,
-		logger:        logger,
-	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &WebSocketHandler{serverManager: sm, eventBus: eb, logger: logger, ctx: ctx, cancel: cancel}
 }
 
-// HandleWebSocket handles new WebSocket connections
+// Close disconnects all clients and waits for their handlers to return.
+func (wsh *WebSocketHandler) Close() {
+	wsh.cancel()
+	wsh.wg.Wait()
+}
+
+// HandleWebSocket upgrades the request and serves one client. The server
+// comes from the {uuid} path value.
 func (wsh *WebSocketHandler) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
-	serverUUID := r.URL.Query().Get("server_uuid")
-	if serverUUID == "" {
-		http.Error(w, "server_uuid required", http.StatusBadRequest)
-		return
-	}
-
-	// Verify server exists
-	_, err := wsh.serverManager.GetServer(serverUUID)
+	uuid := r.PathValue("uuid")
+	srv, err := wsh.serverManager.GetServer(uuid)
 	if err != nil {
-		http.Error(w, "server not found", http.StatusNotFound)
+		writeAPIError(w, http.StatusNotFound, "server not found")
 		return
 	}
 
-	// Upgrade connection
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		InsecureSkipVerify: false,
-	})
+	conn, err := websocket.Accept(w, r, nil) // default: same-origin only
 	if err != nil {
 		if wsh.logger != nil {
-			wsh.logger.Error(fmt.Sprintf("Failed to upgrade WebSocket: %v", err), logging.NewField("server_uuid", serverUUID))
+			wsh.logger.Warn(fmt.Sprintf("websocket upgrade failed: %v", err), logging.NewField("server_uuid", uuid))
 		}
 		return
 	}
+	defer func() { _ = conn.CloseNow() }()
+	conn.SetReadLimit(wsReadLimit)
+
+	wsh.wg.Add(1)
+	defer wsh.wg.Done()
 
 	ctx, cancel := context.WithCancel(r.Context())
-	ws := &wsConn{
-		serverUUID: serverUUID,
-		conn:       conn,
-		ctx:        ctx,
-		cancel:     cancel,
-		done:       make(chan struct{}),
+	defer cancel()
+	go func() { // stop when the daemon shuts down
+		select {
+		case <-wsh.ctx.Done():
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+
+	// Subscribe before sending anything so no event falls in the gap.
+	evCh, unsub := wsh.eventBus.SubscribeServer(uuid, wsSendBuffer)
+	defer unsub()
+
+	c := &wsClient{h: wsh, srv: srv, conn: conn, ctx: ctx}
+	if err := c.send(WSMessage{Event: "auth success"}); err != nil {
+		return
 	}
+	_ = c.send(WSMessage{Event: "status", Args: []string{wingsState(srv.GetState())}})
 
-	// Register connection
-	wsh.registerConnection(ws)
-	defer wsh.unregisterConnection(ws)
+	readErr := make(chan error, 1)
+	go func() { readErr <- c.readLoop() }()
 
-	if wsh.logger != nil {
-		wsh.logger.Info(fmt.Sprintf("WebSocket connected for server %s", serverUUID), logging.NewField("server_uuid", serverUUID))
-	}
-
-	// Handle connection
-	wsh.handleConnection(ws)
-}
-
-// handleConnection manages a single WebSocket connection
-func (wsh *WebSocketHandler) handleConnection(ws *wsConn) {
-	// Get event channel for this server
-	eventChan := wsh.eventBus.GetServerChannel(ws.serverUUID, 100)
-	defer wsh.eventBus.CloseServerChannel(ws.serverUUID)
-
-	// Ticker for keepalive ping
-	ticker := time.NewTicker(30 * time.Second)
-	defer ticker.Stop()
-
+	ping := time.NewTicker(wsPingEvery)
+	defer ping.Stop()
 	for {
 		select {
-		case <-ws.done:
+		case <-ctx.Done():
+			_ = conn.Close(websocket.StatusGoingAway, "shutting down")
 			return
-
-		case <-ws.ctx.Done():
+		case err := <-readErr:
+			if websocket.CloseStatus(err) == websocket.StatusNormalClosure ||
+				websocket.CloseStatus(err) == websocket.StatusGoingAway {
+				_ = conn.Close(websocket.StatusNormalClosure, "")
+			}
 			return
-
-		case event := <-eventChan:
-			// Forward event to client
-			msg := EventMessage{
-				Type:      string(event.Type),
-				Timestamp: event.Timestamp,
-				ServerID:  event.ServerID,
-				Data:      event.Data,
-			}
-
-			data, _ := json.Marshal(msg)
-			if err := ws.conn.Write(ws.ctx, websocket.MessageText, data); err != nil {
-				if wsh.logger != nil {
-					wsh.logger.Warn(fmt.Sprintf("Failed to send event to client: %v", err))
-				}
-				return
-			}
-
-		case <-ticker.C:
-			// Send ping to keep connection alive
-			if err := ws.conn.Ping(ws.ctx); err != nil {
-				return
-			}
-
-		default:
-			// Read incoming message (non-blocking)
-			ctx, cancel := context.WithTimeout(ws.ctx, 100*time.Millisecond)
-			_, data, err := ws.conn.Read(ctx)
-			cancel()
-
-			if err != nil {
-				// Expected timeout errors are fine
-				if websocket.CloseStatus(err) == websocket.StatusNormalClosure {
+		case ev := <-evCh:
+			if msg, ok := eventToMessage(ev); ok {
+				if err := c.send(msg); err != nil {
 					return
 				}
-				continue
 			}
-
-			// Handle client message (console commands, etc.)
-			var wsMsg WebSocketMessage
-			if err := json.Unmarshal(data, &wsMsg); err != nil {
-				if wsh.logger != nil {
-					wsh.logger.Warn(fmt.Sprintf("Failed to parse WebSocket message: %v", err))
-				}
-				continue
+		case <-ping.C:
+			pctx, pcancel := context.WithTimeout(ctx, wsWriteWait)
+			err := conn.Ping(pctx)
+			pcancel()
+			if err != nil {
+				return
 			}
-
-			wsh.handleClientMessage(ws, wsMsg)
 		}
 	}
 }
 
-// handleClientMessage processes messages from the client
-func (wsh *WebSocketHandler) handleClientMessage(ws *wsConn, msg WebSocketMessage) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+type wsClient struct {
+	h    *WebSocketHandler
+	srv  *server.Server
+	conn *websocket.Conn
+	ctx  context.Context
+}
 
-	switch msg.Action {
-	case "console":
-		// Send console command
-		if command, ok := msg.Data["command"].(string); ok {
-			if err := wsh.serverManager.SendConsoleCommand(ctx, ws.serverUUID, command); err != nil {
-				if wsh.logger != nil {
-					wsh.logger.Error(fmt.Sprintf("Failed to send console command: %v", err))
-				}
+func (c *wsClient) send(m WSMessage) error {
+	if m.Args == nil {
+		m.Args = []string{}
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, wsWriteWait)
+	defer cancel()
+	return c.conn.Write(ctx, websocket.MessageText, data)
+}
+
+func (c *wsClient) readLoop() error {
+	for {
+		_, data, err := c.conn.Read(c.ctx)
+		if err != nil {
+			return err
+		}
+		var msg WSMessage
+		if err := json.Unmarshal(data, &msg); err != nil {
+			_ = c.send(WSMessage{Event: "daemon error", Args: []string{"invalid message"}})
+			continue
+		}
+		c.handle(msg)
+	}
+}
+
+func (c *wsClient) handle(msg WSMessage) {
+	arg := ""
+	if len(msg.Args) > 0 {
+		arg = msg.Args[0]
+	}
+	switch msg.Event {
+	case "auth":
+		_ = c.send(WSMessage{Event: "auth success"})
+
+	case "send logs":
+		rd, err := c.srv.Environment.GetConsole(c.ctx)
+		if err != nil || rd == nil {
+			return
+		}
+		sc := bufio.NewScanner(rd)
+		sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+		for sc.Scan() {
+			if c.send(WSMessage{Event: "console output", Args: []string{sc.Text()}}) != nil {
+				return
 			}
 		}
 
-	case "power":
-		// Power action
-		if action, ok := msg.Data["action"].(string); ok {
-			wsh.handlePowerAction(ctx, ws.serverUUID, action)
+	case "send stats":
+		st, err := c.srv.Environment.GetStats(c.ctx)
+		if err != nil {
+			return // not running
+		}
+		b, _ := json.Marshal(map[string]any{
+			"state":              wingsState(c.srv.GetState()),
+			"memory_bytes":       st.MemoryBytesUsed,
+			"memory_limit_bytes": st.MemoryBytesLimit,
+			"cpu_absolute":       st.CPUAbsolute,
+			"network":            map[string]int64{"rx_bytes": st.NetworkRxBytes, "tx_bytes": st.NetworkTxBytes},
+			"uptime":             st.Uptime,
+			"disk_bytes":         st.DiskBytesUsed,
+		})
+		_ = c.send(WSMessage{Event: "stats", Args: []string{string(b)}})
+
+	case "send command":
+		if strings.TrimSpace(arg) == "" {
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
+		defer cancel()
+		if err := c.h.serverManager.SendConsoleCommand(ctx, c.srv.UUID, arg); err != nil {
+			_ = c.send(WSMessage{Event: "daemon error", Args: []string{err.Error()}})
 		}
 
-	case "ping":
-		// Respond to ping
-		response := EventMessage{
-			Type:      "pong",
-			Timestamp: time.Now(),
-			ServerID:  ws.serverUUID,
+	case "set state":
+		if err := c.h.power(c.srv.UUID, arg); err != nil {
+			_ = c.send(WSMessage{Event: "daemon error", Args: []string{err.Error()}})
 		}
-		data, _ := json.Marshal(response)
-		ws.conn.Write(ctx, websocket.MessageText, data)
 
 	default:
-		if wsh.logger != nil {
-			wsh.logger.Warn(fmt.Sprintf("Unknown WebSocket action: %s", msg.Action))
-		}
+		_ = c.send(WSMessage{Event: "daemon error", Args: []string{"unknown event"}})
 	}
 }
 
-// handlePowerAction processes power actions
-func (wsh *WebSocketHandler) handlePowerAction(ctx context.Context, serverUUID, action string) {
+// power validates and starts a power action in the background; its
+// outcome is visible through status events. Shared with the REST route.
+func (wsh *WebSocketHandler) power(uuid, action string) error {
+	return runPower(wsh.serverManager, wsh.logger, uuid, action)
+}
+
+var errUnknownAction = errors.New("unknown power action")
+
+func runPower(m *server.Manager, logger logging.LoggerInterface, uuid, action string) error {
+	state, err := m.GetServerState(uuid)
+	if err != nil {
+		return err
+	}
+	var fn func(context.Context) error
 	switch action {
 	case "start":
-		if err := wsh.serverManager.StartServer(ctx, serverUUID); err != nil {
-			if wsh.logger != nil {
-				wsh.logger.Error(fmt.Sprintf("Failed to start server: %v", err))
-			}
+		if state != server.ProcessOffline {
+			return server.ErrServerAlreadyRunning
 		}
-
+		fn = func(ctx context.Context) error { return m.StartServer(ctx, uuid) }
 	case "stop":
-		if err := wsh.serverManager.StopServer(ctx, serverUUID, 10); err != nil {
-			if wsh.logger != nil {
-				wsh.logger.Error(fmt.Sprintf("Failed to stop server: %v", err))
-			}
+		if state == server.ProcessOffline {
+			return server.ErrServerNotRunning
 		}
-
+		fn = func(ctx context.Context) error { return m.StopServer(ctx, uuid, wsStopTimeout) }
 	case "restart":
-		if err := wsh.serverManager.RestartServer(ctx, serverUUID, 10); err != nil {
-			if wsh.logger != nil {
-				wsh.logger.Error(fmt.Sprintf("Failed to restart server: %v", err))
-			}
-		}
-
+		fn = func(ctx context.Context) error { return m.RestartServer(ctx, uuid, wsStopTimeout) }
 	case "kill":
-		if err := wsh.serverManager.KillServer(ctx, serverUUID); err != nil {
-			if wsh.logger != nil {
-				wsh.logger.Error(fmt.Sprintf("Failed to kill server: %v", err))
-			}
+		fn = func(ctx context.Context) error { return m.KillServer(ctx, uuid) }
+	default:
+		return errUnknownAction
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), wsPowerBudget)
+		defer cancel()
+		if err := fn(ctx); err != nil && logger != nil {
+			logger.Error(fmt.Sprintf("power action %s failed: %v", action, err), logging.NewField("server_uuid", uuid))
 		}
+	}()
+	return nil
+}
+
+// wingsState maps our process states to the names Wings clients expect.
+func wingsState(s server.ProcessState) string {
+	switch s {
+	case server.ProcessOnline:
+		return "running"
+	case server.ProcessStarting, server.ProcessRestarting, server.ProcessInstalling:
+		return "starting"
+	case server.ProcessStopping:
+		return "stopping"
+	default:
+		return "offline"
 	}
 }
 
-// registerConnection registers a new connection
-func (wsh *WebSocketHandler) registerConnection(ws *wsConn) {
-	conns, _ := wsh.connections.LoadOrStore(ws.serverUUID, make([]*wsConn, 0))
-	list := conns.([]*wsConn)
-	list = append(list, ws)
-	wsh.connections.Store(ws.serverUUID, list)
-}
-
-// unregisterConnection removes a connection
-func (wsh *WebSocketHandler) unregisterConnection(ws *wsConn) {
-	conns, ok := wsh.connections.Load(ws.serverUUID)
-	if !ok {
-		return
-	}
-
-	list := conns.([]*wsConn)
-	for i, conn := range list {
-		if conn == ws {
-			list = append(list[:i], list[i+1:]...)
-			break
+// eventToMessage translates a bus event into a Wings frame.
+func eventToMessage(ev events.Event) (WSMessage, bool) {
+	switch ev.Type {
+	case events.EventConsoleOutput:
+		line, _ := ev.Data["line"].(string)
+		return WSMessage{Event: "console output", Args: []string{line}}, true
+	case events.EventInstallOutput:
+		line, _ := ev.Data["line"].(string)
+		return WSMessage{Event: "install output", Args: []string{line}}, true
+	case events.EventServerStarting, events.EventServerRestarting:
+		return WSMessage{Event: "status", Args: []string{"starting"}}, true
+	case events.EventServerStarted:
+		if _, failed := ev.Data["error"]; failed {
+			return WSMessage{Event: "status", Args: []string{"offline"}}, true
 		}
+		return WSMessage{Event: "status", Args: []string{"running"}}, true
+	case events.EventServerStopping:
+		return WSMessage{Event: "status", Args: []string{"stopping"}}, true
+	case events.EventServerStopped, events.EventServerCrashed:
+		return WSMessage{Event: "status", Args: []string{"offline"}}, true
 	}
-
-	if len(list) == 0 {
-		wsh.connections.Delete(ws.serverUUID)
-	} else {
-		wsh.connections.Store(ws.serverUUID, list)
-	}
-
-	ws.cancel()
-	close(ws.done)
-	ws.conn.Close(websocket.StatusNormalClosure, "")
-
-	if wsh.logger != nil {
-		wsh.logger.Info(fmt.Sprintf("WebSocket disconnected for server %s", ws.serverUUID))
-	}
-}
-
-// BroadcastEvent sends an event to all connected clients for a server
-func (wsh *WebSocketHandler) BroadcastEvent(serverUUID string, event events.Event) {
-	conns, ok := wsh.connections.Load(serverUUID)
-	if !ok {
-		return
-	}
-
-	list := conns.([]*wsConn)
-	msg := EventMessage{
-		Type:      string(event.Type),
-		Timestamp: event.Timestamp,
-		ServerID:  event.ServerID,
-		Data:      event.Data,
-	}
-
-	data, _ := json.Marshal(msg)
-
-	for _, ws := range list {
-		go func(w *wsConn) {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			w.conn.Write(ctx, websocket.MessageText, data)
-		}(ws)
-	}
-}
-
-// CloseAllConnections closes all WebSocket connections
-func (wsh *WebSocketHandler) CloseAllConnections() {
-	wsh.connections.Range(func(key, value interface{}) bool {
-		list := value.([]*wsConn)
-		for _, ws := range list {
-			ws.cancel()
-		}
-		return true
-	})
-	wsh.connections.Range(func(key, value interface{}) bool {
-		wsh.connections.Delete(key)
-		return true
-	})
+	return WSMessage{}, false
 }

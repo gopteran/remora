@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 
 	"github.com/gopteran/remora/api"
+	"github.com/gopteran/remora/egg"
 	"github.com/gopteran/remora/pkg/containers/docker"
 	"github.com/gopteran/remora/server"
 )
@@ -29,7 +31,7 @@ type ServerAPI struct {
 // Register adds the routes to mux. wrap is applied to every handler.
 //
 //	GET    /api/servers                 list servers
-//	POST   /api/servers                 create a server (body: server.ServerConfig)
+//	POST   /api/servers                 create a server (body: server.ServerConfig, or see createRequest for egg input)
 //	GET    /api/servers/{uuid}          details
 //	DELETE /api/servers/{uuid}          stop and remove the container (files stay)
 //	POST   /api/servers/{uuid}/power    {"action": "start|stop|restart|kill"}, 202
@@ -79,8 +81,17 @@ func (a *ServerAPI) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *ServerAPI) create(w http.ResponseWriter, r *http.Request) {
-	var cfg server.ServerConfig
-	if !decodeBody(w, r, &cfg) {
+	var req createRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	cfg := req.ServerConfig
+	if len(req.Egg) > 0 {
+		if !applyEgg(w, &req, &cfg) {
+			return
+		}
+	} else if len(req.Variables) > 0 || req.EggImage != "" || req.EggStartup != "" {
+		writeAPIError(w, http.StatusUnprocessableEntity, "variables, egg_image and egg_startup need an egg")
 		return
 	}
 	if !docker.ValidUUID(cfg.UUID) {
@@ -107,6 +118,39 @@ func (a *ServerAPI) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, summarize(s))
+}
+
+// createRequest is server.ServerConfig plus optional egg input. With "egg"
+// set, image, startup, stop_command and environment are taken from the egg
+// and whatever the body says for those four fields is replaced.
+type createRequest struct {
+	server.ServerConfig
+	Egg        json.RawMessage   `json:"egg,omitempty"`         // Pterodactyl or Pelican JSON export
+	Variables  map[string]string `json:"variables,omitempty"`   // env_variable -> value
+	EggImage   string            `json:"egg_image,omitempty"`   // docker_images name; default is the first
+	EggStartup string            `json:"egg_startup,omitempty"` // startup command name; default is the first
+}
+
+// applyEgg fills cfg from the egg. On failure it has written the 422.
+func applyEgg(w http.ResponseWriter, req *createRequest, cfg *server.ServerConfig) bool {
+	e, err := egg.Parse(bytes.NewReader(req.Egg))
+	if err != nil {
+		writeAPIError(w, http.StatusUnprocessableEntity, err.Error())
+		return false
+	}
+	res, err := e.Resolve(req.Variables, egg.ResolveOptions{ImageName: req.EggImage, StartupName: req.EggStartup})
+	if err != nil {
+		writeAPIError(w, http.StatusUnprocessableEntity, err.Error())
+		return false
+	}
+	cfg.Image = res.Image
+	cfg.Startup = res.Startup
+	cfg.StopCommand = res.StopCommand
+	cfg.Environment = res.Env
+	if cfg.EggID == "" {
+		cfg.EggID = e.UUID
+	}
+	return true
 }
 
 func (a *ServerAPI) delete(w http.ResponseWriter, r *http.Request) {

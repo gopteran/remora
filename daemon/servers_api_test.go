@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -306,5 +307,51 @@ func TestWebSocketUnknownServer(t *testing.T) {
 	ts, _, _ := newTestAPI(t)
 	if got := do(t, ts, "GET", "/api/servers/nope/ws", nil, true).StatusCode; got != http.StatusNotFound {
 		t.Fatalf("status = %d", got)
+	}
+}
+
+func TestCreateFromEgg(t *testing.T) {
+	ts, _, mgr := newTestAPI(t)
+	raw, err := os.ReadFile("../egg/testdata/pterodactyl-paper.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := map[string]any{
+		"uuid": "egg-1", "name": "paper", "memory": 1024,
+		"egg":         json.RawMessage(raw),
+		"variables":   map[string]string{"MINECRAFT_VERSION": "1.21.4"},
+		"egg_image":   "Java 21",
+		"image":       "ignored", // the egg wins
+		"startup":     "ignored",
+		"environment": map[string]string{"X": "ignored"},
+	}
+	if got := do(t, ts, "POST", "/api/servers", body, true).StatusCode; got != http.StatusCreated {
+		t.Fatalf("create = %d", got)
+	}
+	s, _ := mgr.GetServer("egg-1")
+	c := s.Config
+	if c.Image != "ghcr.io/pterodactyl/yolks:java_21" || c.StopCommand != "stop" ||
+		!strings.Contains(c.Startup, "{{SERVER_JARFILE}}") ||
+		c.Environment["MINECRAFT_VERSION"] != "1.21.4" || c.Environment["SERVER_JARFILE"] != "server.jar" ||
+		c.Environment["X"] != "" {
+		t.Fatalf("config = %+v", c)
+	}
+
+	for name, b := range map[string]map[string]any{
+		"bad variable":     {"uuid": "egg-2", "name": "n", "egg": json.RawMessage(raw), "variables": map[string]string{"MINECRAFT_VERSION": strings.Repeat("x", 30)}},
+		"unknown variable": {"uuid": "egg-3", "name": "n", "egg": json.RawMessage(raw), "variables": map[string]string{"NOPE": "1"}},
+		"bad egg":          {"uuid": "egg-4", "name": "n", "egg": map[string]string{"name": "x"}},
+		"variables no egg": {"uuid": "egg-5", "name": "n", "image": "busybox", "variables": map[string]string{"A": "1"}},
+	} {
+		resp := do(t, ts, "POST", "/api/servers", b, true)
+		var e map[string]string
+		_ = json.NewDecoder(resp.Body).Decode(&e)
+		if resp.StatusCode != http.StatusUnprocessableEntity || e["error"] == "" {
+			t.Errorf("%s: status %d, body %v", name, resp.StatusCode, e)
+		}
+	}
+	if _, err := mgr.GetServer("egg-2"); err == nil {
+		t.Error("server created despite 422")
 	}
 }

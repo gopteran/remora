@@ -74,6 +74,29 @@ func GetGlobalCertificateValidator() *pki.CertificateValidator {
 	return globalCertificateValidator
 }
 
+// ListenEnv overrides the address the daemon listens on, e.g. "127.0.0.1:18443".
+const ListenEnv = "REMORA_LISTEN"
+
+// DefaultListen is the listen address when ListenEnv is not set.
+const DefaultListen = ":8443"
+
+// ListenAddr returns the address the HTTPS server binds to.
+func ListenAddr() string {
+	if v := os.Getenv(ListenEnv); v != "" {
+		return v
+	}
+	return DefaultListen
+}
+
+// StatusHost is ListenAddr as a host:port a local client can dial.
+func StatusHost() string {
+	addr := ListenAddr()
+	if strings.HasPrefix(addr, ":") {
+		return "localhost" + addr
+	}
+	return addr
+}
+
 func StartDaemonRouter(cfg *config.Config, logger *logging.Logger, certsDir string) {
 	// Initialize daemon manager with dependencies
 	systemdNotifier := NewSystemdNotifier()
@@ -244,8 +267,9 @@ func StartDaemonRouter(cfg *config.Config, logger *logging.Logger, certsDir stri
 			return chainMiddleware(h, api.CertificationMiddleware(certValidator, logger), loggingMiddleware)
 		})
 
+	listenAddr := ListenAddr()
 	srv := &http.Server{
-		Addr:         ":8443",
+		Addr:         listenAddr,
 		Handler:      mux,
 		TLSConfig:    tlsConfig,
 		ReadTimeout:  30 * time.Second,
@@ -254,7 +278,7 @@ func StartDaemonRouter(cfg *config.Config, logger *logging.Logger, certsDir stri
 	}
 
 	if logger != nil {
-		logger.Info().Msg("Starting HTTPS server with mTLS on :8443")
+		logger.Info().Msg("Starting HTTPS server with mTLS on " + listenAddr)
 		logger.Info().Msg("Client certificates required for all endpoints except /health")
 		logger.Info().Msg("Certificate watcher enabled for automatic reloading")
 	}

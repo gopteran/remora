@@ -124,7 +124,7 @@ func daemonStatusCmd() *cobra.Command {
 				},
 			}
 
-			resp, err := client.Get("https://localhost:8443/status")
+			resp, err := client.Get("https://" + daemon.StatusHost() + "/status")
 			if err != nil {
 				cmd.PrintErrf("Daemon is not running or unreachable: %v\n", err)
 				return nil

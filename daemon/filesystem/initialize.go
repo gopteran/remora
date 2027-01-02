@@ -8,6 +8,14 @@ import (
 	"github.com/gopteran/remora/pkg/logging"
 )
 
+const (
+	// DataDirEnv overrides the base directory for all remora state
+	// (certs, servers, backups, ...). Default is DefaultBase.
+	DataDirEnv = "REMORA_DATA_DIR"
+	// DefaultBase is the state directory when DataDirEnv is not set.
+	DefaultBase = "/var/lib/remora"
+)
+
 var (
 	BackupDir  string
 	TempDir    string
@@ -29,7 +37,10 @@ func Init(logger *logging.Logger) error {
 		CertsDir = filepath.Join(base, "certs")
 		ServersDir = filepath.Join(base, "servers")
 	} else {
-		base := "/var/lib/remora"
+		base := DefaultBase
+		if v := os.Getenv(DataDirEnv); v != "" {
+			base = v
+		}
 		BackupDir = filepath.Join(base, "backups")
 		TempDir = filepath.Join(base, "tmp")
 		RestoreDir = filepath.Join(base, "restores")

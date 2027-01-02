@@ -22,6 +22,10 @@ type Resolved struct {
 	Startup     string // still contains {{VAR}} placeholders; the environment factory substitutes them
 	StopCommand string
 	Env         map[string]string
+	// Install is the egg's install script with its container image and
+	// entrypoint; Script is empty when the egg has none. Running it is not
+	// implemented yet (see docs/compat.md).
+	Install InstallScript
 }
 
 // ResolveOptions selects between the egg's images and startup commands.
@@ -72,7 +76,7 @@ func (e *Egg) Resolve(vars map[string]string, opt ResolveOptions) (*Resolved, er
 		sort.Strings(problems)
 		return nil, &VariableError{Problems: problems}
 	}
-	return &Resolved{Image: img, Startup: startup, StopCommand: e.Config.StopCommand, Env: env}, nil
+	return &Resolved{Image: img, Startup: startup, StopCommand: e.Config.StopCommand, Env: env, Install: e.Install}, nil
 }
 
 func pickImage(imgs []Image, name string) (string, error) {

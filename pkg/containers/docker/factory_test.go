@@ -1,12 +1,14 @@
 package docker
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/gopteran/remora/egg"
 	"github.com/gopteran/remora/server"
 )
 
@@ -106,5 +108,44 @@ func TestCreateEnvironmentDoesNotTouchDocker(t *testing.T) {
 	}
 	if env == nil {
 		t.Fatal("nil environment")
+	}
+}
+
+// A real egg export, resolved with its defaults, must end up as a filled-in
+// STARTUP line without any leftover placeholders.
+func TestProcessConfigFromEgg(t *testing.T) {
+	for name, want := range map[string]string{
+		"pterodactyl-paper.json":        "-Xms128M -XX:MaxRAMPercentage=95.0 -Dterminal.jline=false -Dterminal.ansi=true -jar server.jar",
+		"pelican-ketting-plcn_v1.json":  "-jar server.jar -minecraftVersion 1.20.1",
+		"pelican-velocity-plcn_v3.json": "-Xms128M -Xmx128M",
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("..", "..", "..", "egg", "testdata", name)) //nolint:gosec // fixed fixture names
+			if err != nil {
+				t.Fatal(err)
+			}
+			e, err := egg.Parse(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			vars := map[string]string{}
+			if strings.Contains(name, "velocity") {
+				vars["USER_AGENT"] = "remora-test" // required, no default
+			}
+			res, err := e.Resolve(vars, egg.ResolveOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f, cfg := testCfg(t)
+			cfg.Image, cfg.Startup, cfg.Environment, cfg.StopCommand = res.Image, res.Startup, res.Env, res.StopCommand
+			pc, err := f.ProcessConfig(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := pc.Env["STARTUP"]
+			if strings.Contains(got, "{{") || !strings.Contains(got, want) {
+				t.Errorf("STARTUP = %q, want it to contain %q", got, want)
+			}
+		})
 	}
 }
